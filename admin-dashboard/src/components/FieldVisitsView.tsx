@@ -1,0 +1,443 @@
+import React, { useEffect, useState } from 'react';
+import { FieldVisit, FieldVisitStatus, User } from '../types';
+import {
+  getAdminFieldVisits,
+  createFieldVisit,
+  updateFieldVisit,
+  fetchPrivatePhotoBlobUrl,
+} from '../services/api';
+import {
+  Briefcase,
+  Plus,
+  MapPin,
+  Calendar,
+  Camera,
+  X,
+  Loader2,
+  CheckCircle2,
+  Clock,
+  XCircle,
+} from 'lucide-react';
+
+interface Props {
+  users: User[];
+}
+
+export const FieldVisitsView: React.FC<Props> = ({ users }) => {
+  const [visits, setVisits] = useState<FieldVisit[]>([]);
+  const [statusFilter, setStatusFilter] = useState<FieldVisitStatus | 'ALL'>('ALL');
+  const [isLoading, setIsLoading] = useState(true);
+
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [clientName, setClientName] = useState('');
+  const [address, setAddress] = useState('');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
+  const [radius, setRadius] = useState('150');
+  const [assignedUserId, setAssignedUserId] = useState<number | ''>('');
+  const [scheduledDate, setScheduledDate] = useState(new Date().toISOString().split('T')[0]);
+  const [notes, setNotes] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Photo preview modal
+  const [previewTitle, setPreviewTitle] = useState<string | null>(null);
+  const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+
+  const loadVisits = async () => {
+    try {
+      setIsLoading(true);
+      const data = await getAdminFieldVisits(statusFilter === 'ALL' ? undefined : statusFilter);
+      setVisits(data);
+    } catch (err) {
+      console.error('Failed to load field visits:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadVisits();
+  }, [statusFilter]);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    const lat = parseFloat(latitude);
+    const lon = parseFloat(longitude);
+    const rad = parseFloat(radius);
+    if (!assignedUserId || isNaN(lat) || isNaN(lon) || isNaN(rad)) {
+      setFormError('Please select an employee and enter valid coordinates/radius.');
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      await createFieldVisit({
+        title: title.trim(),
+        client_name: clientName.trim(),
+        address: address.trim() || undefined,
+        latitude: lat,
+        longitude: lon,
+        allowed_radius_meters: rad,
+        assigned_user_id: Number(assignedUserId),
+        scheduled_date: scheduledDate,
+        notes: notes.trim() || undefined,
+      });
+      setIsAddOpen(false);
+      setTitle('');
+      setClientName('');
+      setAddress('');
+      setLatitude('');
+      setLongitude('');
+      setNotes('');
+      loadVisits();
+    } catch (err: any) {
+      setFormError(err.message || 'Failed to assign field visit.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const openPhoto = async (endpoint: string, label: string) => {
+    setPreviewTitle(label);
+    setPreviewLoading(true);
+    setPreviewBlobUrl(null);
+    try {
+      const url = await fetchPrivatePhotoBlobUrl(endpoint);
+      setPreviewBlobUrl(url);
+    } catch (err: any) {
+      alert(err.message || 'Failed to load visit photograph.');
+      setPreviewTitle(null);
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const closePreview = () => {
+    if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
+    setPreviewBlobUrl(null);
+    setPreviewTitle(null);
+  };
+
+  const statusBadge = (s: FieldVisitStatus) => {
+    switch (s) {
+      case 'COMPLETED':
+        return 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30';
+      case 'IN_PROGRESS':
+        return 'bg-sky-500/10 text-sky-400 border-sky-500/30';
+      case 'CANCELLED':
+        return 'bg-rose-500/10 text-rose-500 border-rose-500/30';
+      default:
+        return 'bg-amber-500/10 text-amber-500 border-amber-500/30';
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-white flex items-center gap-2">
+            <Briefcase className="w-5 h-5 text-sky-400" />
+            <span>Field Visit Management</span>
+          </h1>
+          <p className="text-xs text-slate-400 mt-1">
+            Assign client site visits, monitor start/completion timestamps, and inspect proof photos
+          </p>
+        </div>
+
+        <button
+          onClick={() => setIsAddOpen(true)}
+          className="px-4 py-2 bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs rounded-xl transition flex items-center gap-1.5 self-start"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Assign Field Visit</span>
+        </button>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-wrap gap-2">
+        {(['ALL', 'PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] as const).map((st) => (
+          <button
+            key={st}
+            onClick={() => setStatusFilter(st)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+              statusFilter === st
+                ? 'bg-sky-500 text-white border-sky-500'
+                : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
+            }`}
+          >
+            {st.replace('_', ' ')}
+          </button>
+        ))}
+      </div>
+
+      {/* Visits Table */}
+      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-950/60 text-slate-400 uppercase tracking-wider text-[10px] border-b border-slate-800">
+              <tr>
+                <th className="px-5 py-3.5">Visit / Client</th>
+                <th className="px-5 py-3.5">Assigned Employee</th>
+                <th className="px-5 py-3.5">Scheduled & Timing</th>
+                <th className="px-5 py-3.5">Status</th>
+                <th className="px-5 py-3.5">Proof Photos & Notes</th>
+                <th className="px-5 py-3.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {isLoading ? (
+                <tr>
+                  <td colSpan={6} className="px-6 py-10 text-center text-slate-400">
+                    Loading field visits...
+                  </td>
+                </tr>
+              ) : visits.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-6 py-10 text-center text-slate-500">
+                    No field visits found for this filter.
+                  </td>
+                </tr>
+              ) : (
+                visits.map((v) => (
+                  <tr key={v.id} className="hover:bg-slate-800/40">
+                    <td className="px-5 py-3.5">
+                      <p className="font-bold text-white">{v.title}</p>
+                      <p className="text-[11px] text-sky-400 font-medium">{v.client_name}</p>
+                      <p className="text-[10px] text-slate-500 font-mono flex items-center gap-1 mt-0.5">
+                        <MapPin className="w-3 h-3" />
+                        {v.latitude.toFixed(4)}, {v.longitude.toFixed(4)} ({v.allowed_radius_meters}m)
+                      </p>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <p className="font-semibold text-white">{v.assigned_user_name || `User #${v.assigned_user_id}`}</p>
+                      <p className="text-[11px] text-slate-400">{v.assigned_user_email}</p>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <p className="text-slate-300 flex items-center gap-1">
+                        <Calendar className="w-3 h-3 text-slate-400" />
+                        {v.scheduled_date}
+                      </p>
+                      {v.started_at && (
+                        <p className="text-[10px] text-slate-400 mt-0.5">
+                          Started: {new Date(v.started_at).toLocaleTimeString()}
+                        </p>
+                      )}
+                      {v.completed_at && (
+                        <p className="text-[10px] text-emerald-500">
+                          Done: {new Date(v.completed_at).toLocaleTimeString()}
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusBadge(v.status)}`}>
+                        {v.status === 'COMPLETED' ? <CheckCircle2 className="w-3 h-3" /> : v.status === 'CANCELLED' ? <XCircle className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                        {v.status.replace('_', ' ')}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 max-w-xs">
+                      <div className="flex flex-wrap gap-1.5 mb-1">
+                        {v.start_photo_url && (
+                          <button
+                            onClick={() => openPhoto(v.start_photo_url!, `${v.title} — Arrival Photo`)}
+                            className="px-2 py-1 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20 text-[10px] font-semibold flex items-center gap-1"
+                          >
+                            <Camera className="w-3 h-3" /> Start Photo
+                          </button>
+                        )}
+                        {v.completion_photo_url && (
+                          <button
+                            onClick={() => openPhoto(v.completion_photo_url!, `${v.title} — Completion Photo`)}
+                            className="px-2 py-1 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-semibold flex items-center gap-1"
+                          >
+                            <Camera className="w-3 h-3" /> Completion Photo
+                          </button>
+                        )}
+                      </div>
+                      {v.notes && <p className="text-[11px] text-slate-400 whitespace-pre-line">{v.notes}</p>}
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      {v.status === 'PENDING' && (
+                        <button
+                          onClick={async () => {
+                            await updateFieldVisit(v.id, 'CANCELLED');
+                            loadVisits();
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/20 text-[11px] font-semibold hover:bg-rose-500/20"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Assign Visit Modal */}
+      {isAddOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-base font-bold text-white">Assign New Field Visit</h2>
+              <button onClick={() => setIsAddOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            {formError && (
+              <div className="mb-3 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs">
+                {formError}
+              </div>
+            )}
+            <form onSubmit={handleCreate} className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Visit Title</label>
+                  <input
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g. Site Audit"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Client Name</label>
+                  <input
+                    required
+                    value={clientName}
+                    onChange={(e) => setClientName(e.target.value)}
+                    placeholder="e.g. Acme Corp"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Assign Employee</label>
+                  <select
+                    required
+                    value={assignedUserId}
+                    onChange={(e) => setAssignedUserId(Number(e.target.value))}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                  >
+                    <option value="">Select employee...</option>
+                    {users.filter((u) => u.is_active).map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} ({u.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Scheduled Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={scheduledDate}
+                    onChange={(e) => setScheduledDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Latitude</label>
+                  <input
+                    type="number"
+                    step="any"
+                    required
+                    value={latitude}
+                    onChange={(e) => setLatitude(e.target.value)}
+                    placeholder="28.6139"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Longitude</label>
+                  <input
+                    type="number"
+                    step="any"
+                    required
+                    value={longitude}
+                    onChange={(e) => setLongitude(e.target.value)}
+                    placeholder="77.2090"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Radius (m)</label>
+                  <input
+                    type="number"
+                    required
+                    value={radius}
+                    onChange={(e) => setRadius(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-400 mb-1">Address / Instructions</label>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Optional visit instructions..."
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="px-4 py-2 rounded-xl bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5"
+                >
+                  {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Create & Notify</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Photo Preview Modal */}
+      {previewTitle && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-bold text-white">{previewTitle}</h3>
+              <button onClick={closePreview} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="aspect-[3/4] bg-slate-950 rounded-xl overflow-hidden flex items-center justify-center">
+              {previewLoading ? (
+                <Loader2 className="w-7 h-7 animate-spin text-sky-400" />
+              ) : previewBlobUrl ? (
+                <img src={previewBlobUrl} alt={previewTitle} className="w-full h-full object-contain" />
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

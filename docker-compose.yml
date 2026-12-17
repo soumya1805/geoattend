@@ -1,0 +1,86 @@
+services:
+  # PostgreSQL Database Service
+  postgres:
+    image: postgres:16-alpine
+    container_name: geoattend-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-geoattend}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-geoattend_secure_password_123}
+      POSTGRES_DB: ${POSTGRES_DB:-geoattend_db}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-geoattend} -d ${POSTGRES_DB:-geoattend_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - geoattend-network
+
+  # FastAPI Backend API Service
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: geoattend-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PROJECT_NAME: "GeoAttend"
+      DATABASE_URL: "postgresql+psycopg2://${POSTGRES_USER:-geoattend}:${POSTGRES_PASSWORD:-geoattend_secure_password_123}@postgres:5432/${POSTGRES_DB:-geoattend_db}"
+      SECRET_KEY: ${SECRET_KEY:-change-this-in-production-use-a-strong-secret-key-32chars}
+      ALGORITHM: "HS256"
+      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+      ALLOWED_ORIGINS: '${ALLOWED_ORIGINS:-["http://localhost:3001", "http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:3001"]}'
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      LOCAL_STORAGE_DIR: "/app/uploads"
+      MAX_UPLOAD_SIZE_BYTES: 10485760
+      ENVIRONMENT: "production"
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-4}
+      # Cloud S3 Storage optional overrides
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+    volumes:
+      - uploads_data:/app/uploads
+    ports:
+      - "${BACKEND_PORT:-8008}:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - geoattend-network
+
+  # Admin Web Dashboard Service (React + Vite + Nginx)
+  admin-dashboard:
+    build:
+      context: ./admin-dashboard
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+    container_name: geoattend-admin-dashboard
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    ports:
+      - "${ADMIN_PORT:-3001}:80"
+    networks:
+      - geoattend-network
+
+volumes:
+  pgdata:
+    driver: local
+  uploads_data:
+    driver: local
+
+networks:
+  geoattend-network:
+    driver: bridge
