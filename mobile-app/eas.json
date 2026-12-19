@@ -21,7 +21,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://hire-varieties-memorial-wholesale.trycloudflare.com/"
+        "EXPO_PUBLIC_API_URL": "https://geoattend-api-fa56.onrender.com"
       }
     },
     "production-apk": {
@@ -30,7 +30,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.yourdomain.com"
+        "EXPO_PUBLIC_API_URL": "https://geoattend-api-fa56.onrender.com"
       }
     },
     "production": {

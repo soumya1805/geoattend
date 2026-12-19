@@ -17,6 +17,7 @@ import {
   CheckCircle2,
   Clock,
   XCircle,
+  Search,
 } from 'lucide-react';
 
 interface Props {
@@ -40,6 +41,42 @@ export const FieldVisitsView: React.FC<Props> = ({ users }) => {
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Place search autocomplete
+  const [placeQuery, setPlaceQuery] = useState('');
+  const [placeResults, setPlaceResults] = useState<Array<{ display_name: string; lat: string; lon: string }>>([]);
+  const [searchingPlace, setSearchingPlace] = useState(false);
+
+  const handlePlaceSearch = async (query: string) => {
+    setPlaceQuery(query);
+    if (query.trim().length < 3) {
+      setPlaceResults([]);
+      return;
+    }
+    setSearchingPlace(true);
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(query)}`,
+        { headers: { 'Accept-Language': 'en' } }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setPlaceResults(data);
+      }
+    } catch {
+      // Ignore network errors during autocomplete
+    } finally {
+      setSearchingPlace(false);
+    }
+  };
+
+  const selectPlace = (place: { display_name: string; lat: string; lon: string }) => {
+    setAddress(place.display_name);
+    setLatitude(parseFloat(place.lat).toFixed(6));
+    setLongitude(parseFloat(place.lon).toFixed(6));
+    setPlaceQuery(place.display_name);
+    setPlaceResults([]);
+  };
 
   // Photo preview modal
   const [previewTitle, setPreviewTitle] = useState<string | null>(null);
@@ -348,30 +385,49 @@ export const FieldVisitsView: React.FC<Props> = ({ users }) => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Latitude</label>
-                  <input
-                    type="number"
-                    step="any"
-                    required
-                    value={latitude}
-                    onChange={(e) => setLatitude(e.target.value)}
-                    placeholder="28.6139"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Longitude</label>
-                  <input
-                    type="number"
-                    step="any"
-                    required
-                    value={longitude}
-                    onChange={(e) => setLongitude(e.target.value)}
-                    placeholder="77.2090"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
-                  />
+              <div className="grid grid-cols-3 gap-3 items-start">
+                <div className="col-span-2 relative">
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                    Location (Search place name, e.g. Sarojini Nagar)
+                  </label>
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      required={!latitude || !longitude}
+                      value={placeQuery}
+                      onChange={(e) => {
+                        setLatitude('');
+                        setLongitude('');
+                        handlePlaceSearch(e.target.value);
+                      }}
+                      placeholder="Type area or address..."
+                      className="w-full pl-8 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                    />
+                    {searchingPlace && (
+                      <Loader2 className="w-3.5 h-3.5 text-blue-400 animate-spin absolute right-3 top-2.5" />
+                    )}
+                  </div>
+                  {latitude && longitude && (
+                    <p className="text-[10px] text-emerald-400 mt-1">
+                      ✓ Location locked ({latitude}, {longitude})
+                    </p>
+                  )}
+                  {placeResults.length > 0 && (
+                    <div className="absolute z-20 left-0 right-0 mt-1 bg-slate-950 border border-slate-700 rounded-xl shadow-xl max-h-40 overflow-y-auto">
+                      {placeResults.map((place, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => selectPlace(place)}
+                          className="w-full text-left px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 border-b border-slate-800/60 last:border-b-0 flex items-start gap-2"
+                        >
+                          <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
+                          <span className="line-clamp-2">{place.display_name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-400 mb-1">Radius (m)</label>
