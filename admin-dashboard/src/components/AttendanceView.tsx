@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { formatLocalTime, formatLocalDateTime } from '../utils/date';
 import { Checkin, Location, VerificationStatus, AttendanceRecord } from '../types';
 import { getAdminAttendanceRecords } from '../services/api';
 import {
@@ -315,8 +316,8 @@ export const AttendanceView: React.FC<Props> = ({
                         </span>
                       </td>
                       <td className="px-5 py-3.5 font-mono text-[11px] text-slate-300">
-                        {r.checkin_time ? new Date(r.checkin_time).toLocaleTimeString() : '-'} &rarr;{' '}
-                        {r.checkout_time ? new Date(r.checkout_time).toLocaleTimeString() : r.missing_checkout ? 'Open' : '-'}
+                        {r.checkin_time ? formatLocalTime(r.checkin_time) : '-'} &rarr;{' '}
+                        {r.checkout_time ? formatLocalTime(r.checkout_time) : r.missing_checkout ? 'Open' : '-'}
                       </td>
                       <td className="px-5 py-3.5 font-semibold text-white">
                         {r.working_minutes > 0 ? `${(r.working_minutes / 60).toFixed(2)} hrs (${r.working_minutes}m)` : '-'}
@@ -385,10 +386,10 @@ export const AttendanceView: React.FC<Props> = ({
                         )}
                       </td>
                       <td className="px-5 py-3.5">
-                        <p className="text-slate-300">{new Date(c.captured_at).toLocaleString()}</p>
+                        <p className="text-slate-300">{formatLocalDateTime(c.captured_at)}</p>
                         {c.checkout && (
                           <p className="text-[10px] text-emerald-500">
-                            Out: {new Date(c.checkout.server_received_at).toLocaleTimeString()}
+                            Out: {formatLocalTime(c.checkout.server_received_at)}
                           </p>
                         )}
                         {c.is_late && (

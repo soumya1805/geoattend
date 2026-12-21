@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatLocalDateTime } from '../utils/date';
 import { AttendanceSummaryReport, Checkin } from '../types';
 import {
   Users,
@@ -217,7 +218,7 @@ export const OverviewView: React.FC<Props> = ({
                     <td className="px-6 py-3.5">
                       <p className="text-slate-300 font-mono">±{c.accuracy_meters.toFixed(1)}m</p>
                       <p className="text-[11px] text-slate-500">
-                        {new Date(c.captured_at).toLocaleString()}
+                        {formatLocalDateTime(c.captured_at)}
                         {c.is_late && (
                           <span className="ml-1.5 text-amber-500 font-semibold">
                             (Late {c.late_minutes}m)
