@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FieldVisit, FieldVisitStatus, User } from '../types';
+import { FieldVisit, FieldVisitStatus, Location, User } from '../types';
 import {
   getAdminFieldVisits,
   createFieldVisit,
@@ -22,9 +22,10 @@ import {
 
 interface Props {
   users: User[];
+  locations?: Location[];
 }
 
-export const FieldVisitsView: React.FC<Props> = ({ users }) => {
+export const FieldVisitsView: React.FC<Props> = ({ users, locations = [] }) => {
   const [visits, setVisits] = useState<FieldVisit[]>([]);
   const [statusFilter, setStatusFilter] = useState<FieldVisitStatus | 'ALL'>('ALL');
   const [isLoading, setIsLoading] = useState(true);
@@ -46,27 +47,47 @@ export const FieldVisitsView: React.FC<Props> = ({ users }) => {
 
   // Place search autocomplete
   const [placeQuery, setPlaceQuery] = useState('');
-  const [placeResults, setPlaceResults] = useState<Array<{ display_name: string; lat: string; lon: string }>>([]);
+  const [placeResults, setPlaceResults] = useState<Array<{ display_name: string; lat: string; lon: string; isSaved?: boolean }>>([]);
   const [searchingPlace, setSearchingPlace] = useState(false);
 
   const handlePlaceSearch = async (query: string) => {
     setPlaceQuery(query);
-    if (query.trim().length < 3) {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
       setPlaceResults([]);
       return;
     }
+
+    const qLower = trimmed.toLowerCase();
+    const savedMatches = locations
+      .filter((loc) => loc.is_active && (loc.name.toLowerCase().includes(qLower) || (loc.address || '').toLowerCase().includes(qLower)))
+      .slice(0, 4)
+      .map((loc) => ({
+        display_name: `${loc.name}${loc.address ? ` — ${loc.address}` : ''}`,
+        lat: String(loc.latitude),
+        lon: String(loc.longitude),
+        isSaved: true,
+      }));
+
+    if (trimmed.length < 3) {
+      setPlaceResults(savedMatches);
+      return;
+    }
+
     setSearchingPlace(true);
     try {
       const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(query)}`,
+        `https://nominatim.openstreetmap.org/search?format=json&countrycodes=in&limit=5&q=${encodeURIComponent(trimmed)}`,
         { headers: { 'Accept-Language': 'en' } }
       );
       if (res.ok) {
         const data = await res.json();
-        setPlaceResults(data);
+        setPlaceResults([...savedMatches, ...(Array.isArray(data) ? data : [])]);
+      } else {
+        setPlaceResults(savedMatches);
       }
     } catch {
-      // Ignore network errors during autocomplete
+      setPlaceResults(savedMatches);
     } finally {
       setSearchingPlace(false);
     }
@@ -104,11 +125,37 @@ export const FieldVisitsView: React.FC<Props> = ({ users }) => {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    const lat = parseFloat(latitude);
-    const lon = parseFloat(longitude);
+    let lat = parseFloat(latitude);
+    let lon = parseFloat(longitude);
     const rad = parseFloat(radius);
+
+    // Auto-resolve typed location if user didn't click a dropdown item
+    if ((isNaN(lat) || isNaN(lon)) && placeQuery.trim().length >= 2) {
+      const qLower = placeQuery.trim().toLowerCase();
+      const saved = locations.find((l) => l.is_active && l.name.toLowerCase().includes(qLower));
+      if (saved) {
+        lat = saved.latitude;
+        lon = saved.longitude;
+      } else {
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/search?format=json&countrycodes=in&limit=1&q=${encodeURIComponent(placeQuery.trim())}`
+          );
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data) && data.length > 0) {
+              lat = parseFloat(data[0].lat);
+              lon = parseFloat(data[0].lon);
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+
     if (!assignedUserId || isNaN(lat) || isNaN(lon) || isNaN(rad)) {
-      setFormError('Please select an employee and enter valid coordinates/radius.');
+      setFormError('Please select an employee and choose a valid location from search.');
       return;
     }
 

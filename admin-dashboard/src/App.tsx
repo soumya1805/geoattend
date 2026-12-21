@@ -280,7 +280,7 @@ export const AppContent: React.FC = () => {
               />
             )}
 
-            {activeTab === 'fieldvisits' && <FieldVisitsView users={users} />}
+            {activeTab === 'fieldvisits' && <FieldVisitsView users={users} locations={locations} />}
 
             {activeTab === 'analytics' && <AnalyticsView />}
 

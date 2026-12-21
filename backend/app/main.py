@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 from app.config import settings
 from app.database import Base, engine
 import app.models  # ensure models are registered
@@ -10,6 +11,13 @@ import app.models  # ensure models are registered
 async def lifespan(app: FastAPI):
     # Initialize DB tables (for development/testing convenience)
     Base.metadata.create_all(bind=engine)
+    # Ensure new date-range columns exist on existing databases
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE user_location_assignments ADD COLUMN IF NOT EXISTS start_date DATE"))
+            conn.execute(text("ALTER TABLE user_location_assignments ADD COLUMN IF NOT EXISTS end_date DATE"))
+    except Exception:
+        pass
     yield
 
 
