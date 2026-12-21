@@ -47,6 +47,11 @@ export const AppContent: React.FC = () => {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [pendingLeavesCount, setPendingLeavesCount] = useState(0);
   const [wsConnected, setWsConnected] = useState(false);
+  const [geofenceAlert, setGeofenceAlert] = useState<{
+    user_name: string;
+    site_name: string;
+    timestamp: string;
+  } | null>(null);
 
   // Filters for Attendance
   const [statusFilter, setStatusFilter] = useState<VerificationStatus | 'ALL'>('ALL');
@@ -122,7 +127,15 @@ export const AppContent: React.FC = () => {
       ws.onopen = () => setWsConnected(true);
       ws.onclose = () => setWsConnected(false);
       ws.onerror = () => setWsConnected(false);
-      ws.onmessage = () => {
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg?.event === 'geofence_alert' && msg?.data) {
+            setGeofenceAlert(msg.data);
+          }
+        } catch {
+          // ignore non-JSON messages
+        }
         loadData();
       };
     } catch {
@@ -194,8 +207,25 @@ export const AppContent: React.FC = () => {
           pendingLeavesCount={pendingLeavesCount}
         />
 
-        <main className="flex-1 overflow-y-auto p-6 bg-slate-950/90">
+        <main className="flex-1 overflow-y-auto p-6 bg-gradient-to-br from-slate-950 via-slate-950 to-slate-900">
           <div className="max-w-7xl mx-auto">
+            {geofenceAlert && (
+              <div className="mb-5 flex items-center justify-between gap-4 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-rose-200 shadow-lg shadow-rose-500/10 animate-pulse">
+                <div className="flex items-center gap-3 text-xs">
+                  <span className="inline-flex h-2.5 w-2.5 rounded-full bg-rose-500" />
+                  <span>
+                    <strong className="font-bold text-white">Out-of-Geofence Alert:</strong>{' '}
+                    {geofenceAlert.user_name} exited <strong>{geofenceAlert.site_name}</strong> during working hours.
+                  </span>
+                </div>
+                <button
+                  onClick={() => setGeofenceAlert(null)}
+                  className="rounded-lg px-2.5 py-1 text-[11px] font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-100"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
             {activeTab === 'overview' && (
               <OverviewView
                 report={report}

@@ -43,6 +43,9 @@ export const LocationsView: React.FC<Props> = ({ locations, users, onReloadLocat
   const [formError, setFormError] = useState<string | null>(null);
 
   const [selectedUserId, setSelectedUserId] = useState<number | ''>('');
+  const [assignMode, setAssignMode] = useState<'PERMANENT' | 'SINGLE' | 'RANGE'>('PERMANENT');
+  const [assignStartDate, setAssignStartDate] = useState(new Date().toISOString().split('T')[0]);
+  const [assignEndDate, setAssignEndDate] = useState(new Date().toISOString().split('T')[0]);
   const [assignedUsers, setAssignedUsers] = useState<User[]>([]);
   const [assignLoading, setAssignLoading] = useState(false);
   const [assignError, setAssignError] = useState<string | null>(null);
@@ -188,7 +191,9 @@ export const LocationsView: React.FC<Props> = ({ locations, users, onReloadLocat
     if (!assignLocation || !selectedUserId) return;
     setAssignError(null);
     try {
-      await assignUserToLocation(Number(selectedUserId), assignLocation.id);
+      const start = assignMode === 'PERMANENT' ? undefined : assignStartDate;
+      const end = assignMode === 'PERMANENT' ? undefined : assignMode === 'SINGLE' ? assignStartDate : assignEndDate;
+      await assignUserToLocation(Number(selectedUserId), assignLocation.id, start, end);
       setSelectedUserId('');
       const updated = await getLocationAssignedUsers(assignLocation.id);
       setAssignedUsers(updated);
@@ -552,25 +557,83 @@ export const LocationsView: React.FC<Props> = ({ locations, users, onReloadLocat
               </div>
             )}
 
-            <form onSubmit={handleAssignUser} className="flex gap-2 mb-4">
-              <select
-                required
-                value={selectedUserId}
-                onChange={(e) => setSelectedUserId(Number(e.target.value))}
-                className="flex-1 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
-              >
-                <option value="">Select employee to assign...</option>
-                {users
-                  .filter((u) => !assignedUsers.some((au) => au.id === u.id))
-                  .map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name} ({u.email})
-                    </option>
-                  ))}
-              </select>
-              <button type="submit" className="px-4 py-2 bg-sky-500 text-white text-xs font-bold rounded-xl">
-                Assign
-              </button>
+            <form onSubmit={handleAssignUser} className="space-y-3 mb-4">
+              <div className="flex gap-2">
+                <select
+                  required
+                  value={selectedUserId}
+                  onChange={(e) => setSelectedUserId(Number(e.target.value))}
+                  className="flex-1 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                >
+                  <option value="">Select employee to assign...</option>
+                  {users
+                    .filter((u) => !assignedUsers.some((au) => au.id === u.id))
+                    .map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} ({u.email})
+                      </option>
+                    ))}
+                </select>
+                <button type="submit" className="px-4 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white text-xs font-bold rounded-xl shadow-lg shadow-sky-500/20">
+                  Assign
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                {(['PERMANENT', 'SINGLE', 'RANGE'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setAssignMode(mode)}
+                    className={`flex-1 py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
+                      assignMode === mode
+                        ? 'bg-sky-500/20 text-sky-400 border border-sky-500/40'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {mode === 'PERMANENT' ? 'Permanent' : mode === 'SINGLE' ? 'Single Day' : 'Date Range'}
+                  </button>
+                ))}
+              </div>
+
+              {assignMode === 'SINGLE' && (
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-400 mb-1">Select Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={assignStartDate}
+                    onChange={(e) => setAssignStartDate(e.target.value)}
+                    className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                  />
+                </div>
+              )}
+
+              {assignMode === 'RANGE' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-400 mb-1">From Date</label>
+                    <input
+                      type="date"
+                      required
+                      value={assignStartDate}
+                      onChange={(e) => setAssignStartDate(e.target.value)}
+                      className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-400 mb-1">To Date</label>
+                    <input
+                      type="date"
+                      required
+                      min={assignStartDate}
+                      value={assignEndDate}
+                      onChange={(e) => setAssignEndDate(e.target.value)}
+                      className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                    />
+                  </div>
+                </div>
+              )}
             </form>
 
             <div className="border-t border-slate-800 pt-3">

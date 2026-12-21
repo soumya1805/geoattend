@@ -169,8 +169,17 @@ export async function getLocationAssignedUsers(locationId: number): Promise<User
   return apiRequest<User[]>(`/admin/locations/${locationId}/users`);
 }
 
-export async function assignUserToLocation(userId: number, locationId: number): Promise<any> {
-  return apiRequest<any>(`/admin/users/${userId}/locations/${locationId}`, {
+export async function assignUserToLocation(
+  userId: number,
+  locationId: number,
+  startDate?: string,
+  endDate?: string
+): Promise<any> {
+  const params = new URLSearchParams();
+  if (startDate) params.set('start_date', startDate);
+  if (endDate) params.set('end_date', endDate);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  return apiRequest<any>(`/admin/users/${userId}/locations/${locationId}${qs}`, {
     method: 'POST',
   });
 }

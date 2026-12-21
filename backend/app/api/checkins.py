@@ -163,6 +163,14 @@ async def submit_checkin(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"You are not assigned to '{location.name}'. Please contact an administrator.",
             )
+        today = datetime.now(timezone.utc).date()
+        if (assignment.start_date and today < assignment.start_date) or (
+            assignment.end_date and today > assignment.end_date
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Your assignment to '{location.name}' is not active today.",
+            )
 
     # 4. Duplicate submission prevention (cooldown of 60 seconds)
     server_now = datetime.now(timezone.utc)

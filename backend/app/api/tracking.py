@@ -61,12 +61,15 @@ def record_location_ping(
     )
 
     # Check user's assigned locations for geofence enter/exit transitions
+    today = now_naive.date()
     assigned_locs = (
         db.query(Location)
         .join(UserLocationAssignment, Location.id == UserLocationAssignment.location_id)
         .filter(
             UserLocationAssignment.user_id == current_user.id,
             Location.is_active == True,
+            (UserLocationAssignment.start_date.is_(None)) | (UserLocationAssignment.start_date <= today),
+            (UserLocationAssignment.end_date.is_(None)) | (UserLocationAssignment.end_date >= today),
         )
         .all()
     )
@@ -156,6 +159,19 @@ def record_location_ping(
             related_type="User",
             related_id=str(current_user.id),
         )
+        if geofence_event == "EXIT":
+            ws_manager.dispatch_async(
+                ws_manager.broadcast_to_admins(
+                    "geofence_alert",
+                    {
+                        "user_id": current_user.id,
+                        "user_name": current_user.name,
+                        "site_name": site_name,
+                        "accuracy_meters": payload.accuracy_meters,
+                        "timestamp": now_naive.isoformat(),
+                    },
+                )
+            )
     elif anomalies:
         create_notification(
             db,

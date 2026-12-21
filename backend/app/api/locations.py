@@ -34,12 +34,15 @@ def get_user_locations(
         locations = db.query(Location).filter(Location.is_active == True).all()
         return [LocationResponse.model_validate(loc) for loc in locations]
 
+    today = datetime.now(timezone.utc).date()
     assigned = (
         db.query(Location)
         .join(UserLocationAssignment, Location.id == UserLocationAssignment.location_id)
         .filter(
             UserLocationAssignment.user_id == current_user.id,
             Location.is_active == True,
+            (UserLocationAssignment.start_date.is_(None)) | (UserLocationAssignment.start_date <= today),
+            (UserLocationAssignment.end_date.is_(None)) | (UserLocationAssignment.end_date >= today),
         )
         .all()
     )

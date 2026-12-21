@@ -309,6 +309,8 @@ def list_users_for_location(
 def assign_user_to_location(
     user_id: int,
     location_id: int,
+    start_date: Optional[date] = Query(default=None),
+    end_date: Optional[date] = Query(default=None),
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_active_admin),
 ):
@@ -320,6 +322,12 @@ def assign_user_to_location(
     if not target_location:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target location not found")
 
+    if start_date and end_date and end_date < start_date:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="end_date cannot be earlier than start_date.",
+        )
+
     existing = (
         db.query(UserLocationAssignment)
         .filter(
@@ -329,12 +337,29 @@ def assign_user_to_location(
         .first()
     )
     if existing:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"User {target_user.name} is already assigned to {target_location.name}.",
+        if existing.start_date == start_date and existing.end_date == end_date:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"User {target_user.name} is already assigned to {target_location.name}.",
+            )
+        existing.start_date = start_date
+        existing.end_date = end_date
+        db.commit()
+        db.refresh(existing)
+        return UserLocationAssignmentResponse(
+            id=existing.id,
+            user_id=existing.user_id,
+            location_id=existing.location_id,
+            assigned_at=existing.assigned_at,
+            location=LocationResponse.model_validate(target_location),
         )
 
-    assignment = UserLocationAssignment(user_id=user_id, location_id=location_id)
+    assignment = UserLocationAssignment(
+        user_id=user_id,
+        location_id=location_id,
+        start_date=start_date,
+        end_date=end_date,
+    )
     db.add(assignment)
     db.flush()
 
