@@ -38,6 +38,8 @@ export const FieldVisitsView: React.FC<Props> = ({ users }) => {
   const [radius, setRadius] = useState('150');
   const [assignedUserId, setAssignedUserId] = useState<number | ''>('');
   const [scheduledDate, setScheduledDate] = useState(new Date().toISOString().split('T')[0]);
+  const [dateMode, setDateMode] = useState<'SINGLE' | 'RANGE'>('SINGLE');
+  const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]);
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -374,14 +376,54 @@ export const FieldVisitsView: React.FC<Props> = ({ users }) => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Scheduled Date</label>
-                  <input
-                    type="date"
-                    required
-                    value={scheduledDate}
-                    onChange={(e) => setScheduledDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
-                  />
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-semibold text-slate-400">
+                      {dateMode === 'SINGLE' ? 'Scheduled Date' : 'Date Range'}
+                    </label>
+                    <div className="flex gap-1">
+                      {(['SINGLE', 'RANGE'] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setDateMode(m)}
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                            dateMode === m
+                              ? 'bg-sky-500/20 text-sky-400 border border-sky-500/40'
+                              : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {m === 'SINGLE' ? 'Single' : 'Range'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {dateMode === 'SINGLE' ? (
+                    <input
+                      type="date"
+                      required
+                      value={scheduledDate}
+                      onChange={(e) => setScheduledDate(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                    />
+                  ) : (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="date"
+                        required
+                        value={scheduledDate}
+                        onChange={(e) => setScheduledDate(e.target.value)}
+                        className="w-full px-2 py-2 bg-slate-950 border border-slate-700 rounded-xl text-[11px] text-white"
+                      />
+                      <input
+                        type="date"
+                        required
+                        min={scheduledDate}
+                        value={endDate}
+                        onChange={(e) => setEndDate(e.target.value)}
+                        className="w-full px-2 py-2 bg-slate-950 border border-slate-700 rounded-xl text-[11px] text-white"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 

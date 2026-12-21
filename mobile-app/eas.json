@@ -13,7 +13,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "http://10.0.2.2:8008"
-      }
+      },
+      "channel": "development"
     },
     "preview": {
       "distribution": "internal",
@@ -22,7 +23,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://geoattend-api-fa56.onrender.com"
-      }
+      },
+      "channel": "preview"
     },
     "production-apk": {
       "distribution": "internal",
@@ -31,7 +33,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://geoattend-api-fa56.onrender.com"
-      }
+      },
+      "channel": "production-apk"
     },
     "production": {
       "android": {
@@ -39,7 +42,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.yourdomain.com"
-      }
+      },
+      "channel": "production"
     }
   },
   "submit": {
