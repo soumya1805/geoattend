@@ -319,9 +319,14 @@ export const AttendanceView: React.FC<Props> = ({
                         {r.checkin_time ? formatLocalTime(r.checkin_time) : '-'} &rarr;{' '}
                         {r.checkout_time ? formatLocalTime(r.checkout_time) : r.missing_checkout ? 'Open' : '-'}
                       </td>
-                      <td className="px-5 py-3.5 font-semibold text-white">
+                      <td className="px-5 py-3.5 font-semibold text-[#14123A] dark:text-white">
                         {r.working_minutes > 0 ? `${(r.working_minutes / 60).toFixed(2)} hrs (${r.working_minutes}m)` : '-'}
-                        {r.is_late && <span className="ml-2 text-amber-500 text-[10px]">Late {r.late_minutes}m</span>}
+                        {r.is_late && <span className="ml-2 text-amber-600 text-[10px] font-bold">Late {r.late_minutes}m</span>}
+                        {r.notes && (
+                          <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 mt-0.5">
+                            {r.notes}
+                          </p>
+                        )}
                       </td>
                       <td className="px-5 py-3.5">
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800 text-slate-300">
@@ -360,8 +365,10 @@ export const AttendanceView: React.FC<Props> = ({
                   filteredCheckins.map((c) => (
                     <tr key={c.id} className="hover:bg-slate-800/40">
                       <td className="px-5 py-3.5">
-                        <p className="font-semibold text-white">{c.user_name || `User #${c.user_id}`}</p>
-                        <p className="text-[11px] text-slate-400">{c.user_email}</p>
+                        <p className="text-[13px] font-bold text-[#14123A] dark:text-white">
+                          {c.user_name || `User #${c.user_id}`}
+                        </p>
+                        <p className="text-[11px] font-medium text-slate-500">{c.user_email}</p>
                       </td>
                       <td className="px-5 py-3.5">
                         <p className="font-medium text-slate-300">{c.location_name || `Site #${c.location_id}`}</p>

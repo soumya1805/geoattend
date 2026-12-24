@@ -207,7 +207,7 @@ export const AppContent: React.FC = () => {
           pendingLeavesCount={pendingLeavesCount}
         />
 
-        <main className="flex-1 overflow-y-auto p-6 bg-gradient-to-br from-slate-950 via-slate-950 to-slate-900">
+        <main className="flex-1 overflow-y-auto p-6 bg-[#F4F5FC] dark:bg-slate-950">
           <div className="max-w-7xl mx-auto">
             {geofenceAlert && (
               <div className="mb-5 flex items-center justify-between gap-4 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-rose-200 shadow-lg shadow-rose-500/10 animate-pulse">

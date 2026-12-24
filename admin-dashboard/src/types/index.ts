@@ -180,6 +180,7 @@ export interface AttendanceRecord {
   user_email?: string | null;
   department?: string | null;
   location_name?: string | null;
+  notes?: string | null;
 }
 
 export interface AttendanceSummaryReport {

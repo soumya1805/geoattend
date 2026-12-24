@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Query, status
 from sqlalchemy.orm import Session
@@ -9,7 +9,7 @@ from app.api.deps import get_current_user, get_current_active_admin
 from app.core.rate_limit import tracking_rate_limiter
 from app.models.user import User, UserRole
 from app.models.location import Location, UserLocationAssignment
-from app.models.checkin import Checkin, VerificationStatus
+from app.models.checkin import Checkin, VerificationStatus, AttendanceRecord
 from app.models.workforce import EmployeeLocationHistory
 from app.schemas.workforce import (
     LocationPingRequest,
@@ -150,10 +150,48 @@ def record_location_ping(
 
     if geofence_event in ("ENTER", "EXIT"):
         site_name = inside_loc.name if inside_loc else (prev_ping.inside_location.name if prev_ping and prev_ping.inside_location else "Work Geofence")
+        ist_now_str = (now_naive + timedelta(hours=5, minutes=30)).strftime("%I:%M %p")
+        today_record = (
+            db.query(AttendanceRecord)
+            .filter(
+                AttendanceRecord.user_id == current_user.id,
+                AttendanceRecord.work_date == now_naive.date(),
+            )
+            .first()
+        )
+
+        if geofence_event == "EXIT":
+            notif_msg = f"{current_user.name} exited {site_name} at {ist_now_str} IST (±{payload.accuracy_meters:.0f}m)."
+            if today_record:
+                note_entry = f"Exited {site_name} at {ist_now_str}"
+                today_record.notes = f"{today_record.notes} | {note_entry}" if today_record.notes else note_entry
+                db.commit()
+        else:
+            last_exit = (
+                db.query(EmployeeLocationHistory)
+                .filter(
+                    EmployeeLocationHistory.user_id == current_user.id,
+                    EmployeeLocationHistory.geofence_event == "EXIT",
+                    EmployeeLocationHistory.server_received_at >= datetime(now_naive.year, now_naive.month, now_naive.day),
+                )
+                .order_by(EmployeeLocationHistory.server_received_at.desc())
+                .first()
+            )
+            if last_exit:
+                exit_ist_str = (last_exit.server_received_at + timedelta(hours=5, minutes=30)).strftime("%I:%M %p")
+                mins_outside = max(1, int((now_naive - last_exit.server_received_at).total_seconds() // 60))
+                notif_msg = f"{current_user.name} returned to {site_name} at {ist_now_str} IST (outside {mins_outside} min, from {exit_ist_str})."
+                if today_record:
+                    note_entry = f"Outside {site_name}: {exit_ist_str} - {ist_now_str} ({mins_outside}m)"
+                    today_record.notes = f"{today_record.notes} | {note_entry}" if today_record.notes else note_entry
+                    db.commit()
+            else:
+                notif_msg = f"{current_user.name} entered {site_name} at {ist_now_str} IST (±{payload.accuracy_meters:.0f}m)."
+
         create_notification(
             db,
             title=f"Geofence {geofence_event}: {current_user.name}",
-            message=f"{current_user.name} {'entered' if geofence_event == 'ENTER' else 'exited'} {site_name} (±{payload.accuracy_meters:.0f}m).",
+            message=notif_msg,
             category="GEOFENCE",
             target_role="ADMIN",
             related_type="User",

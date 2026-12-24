@@ -78,7 +78,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
-    await authService.logoutServer();
+    try {
+      await authService.logoutServer();
+    } catch {
+      // Always clear local session even if server logout fails
+    }
     await secureStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
     await secureStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
     await secureStorage.removeItem(STORAGE_KEYS.USER_DATA);

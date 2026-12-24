@@ -37,16 +37,22 @@ export const Navbar: React.FC<Props> = ({
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
   return (
-    <header className="h-16 border-b border-slate-800 bg-slate-900/90 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-30 transition-colors">
+    <header className="h-16 border-b border-[var(--border)] bg-[var(--card)]/95 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-30 transition-colors">
       {/* Brand */}
       <div className="flex items-center gap-3">
-        <div className="w-9 h-9 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-400 flex items-center justify-center font-bold">
+        <div
+          style={{ backgroundColor: 'var(--active-bg)', color: 'var(--active-text)' }}
+          className="w-9 h-9 rounded-xl flex items-center justify-center font-bold"
+        >
           <ShieldCheck className="w-5 h-5" />
         </div>
         <div>
-          <span className="text-base font-extrabold text-white tracking-tight">GeoAttend</span>
-          <span className="ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/20 uppercase tracking-wider">
-            Admin Portal
+          <span className="text-base font-extrabold text-[var(--text)] tracking-tight">GeoAttend</span>
+          <span
+            style={{ backgroundColor: 'var(--active-bg)', color: 'var(--active-text)' }}
+            className="ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider"
+          >
+            Admin
           </span>
         </div>
         <span

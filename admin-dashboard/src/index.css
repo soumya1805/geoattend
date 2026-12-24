@@ -4,146 +4,77 @@
 
 @layer base {
   body {
-    @apply bg-slate-950 text-slate-100 min-h-screen selection:bg-sky-500 selection:text-white transition-colors duration-200;
+    @apply bg-[#F4F5FC] text-[#14123A] min-h-screen selection:bg-[#4338CA] selection:text-white transition-colors duration-200;
   }
 }
 
-/* ==============================================================================
-   LIGHT THEME OVERRIDES
-   Activates when <html class="light"> is present
-   ============================================================================== */
+html:not(.light) body {
+  background-color: #0B1020;
+  color: #F1F5F9;
+}
 
+/* Light mode clean surface overrides */
 html.light body {
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: #F4F5FC;
+  color: #14123A;
 }
 
-/* Main background surfaces */
-html.light .bg-slate-950 {
-  background-color: #f8fafc !important;
-}
-
+html.light .bg-slate-950,
 html.light .bg-slate-950\/90,
-html.light .bg-slate-950\/80,
-html.light .bg-slate-950\/70,
-html.light .bg-slate-950\/60,
-html.light .bg-slate-950\/50,
-html.light .bg-slate-950\/40 {
-  background-color: #f1f5f9 !important;
+html.light .bg-slate-950\/60 {
+  background-color: #F4F5FC !important;
 }
 
-/* Cards, modals, and container panels */
 html.light .bg-slate-900,
 html.light .bg-slate-900\/90,
 html.light .bg-slate-900\/80,
-html.light .bg-slate-900\/70,
-html.light .bg-slate-900\/60,
-html.light .bg-slate-900\/50,
-html.light .bg-slate-900\/40 {
-  background-color: #ffffff !important;
-  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.05), 0 1px 2px -1px rgb(0 0 0 / 0.05);
+html.light .bg-slate-900\/50 {
+  background-color: #FFFFFF !important;
+  box-shadow: 0 2px 10px rgba(20, 18, 58, 0.04);
 }
 
-/* Borders and dividers */
 html.light .border-slate-800,
-html.light .border-slate-800\/80,
 html.light .border-slate-800\/60,
-html.light .border-slate-800\/40,
 html.light .border-slate-700 {
-  border-color: #e2e8f0 !important;
+  border-color: #E2E8F0 !important;
 }
 
-/* Typography contrast */
+/* Keep .text-white crisp dark navy on light cards, but preserve white on dark/gradient/solid buttons */
 html.light .text-white {
-  color: #0f172a !important;
+  color: #14123A !important;
+}
+
+html.light .bg-\[\#14123A\] .text-white,
+html.light .bg-gradient-to-r .text-white,
+html.light .bg-gradient-to-br .text-white,
+html.light .bg-\[\#4338CA\],
+html.light .bg-\[\#4338CA\] .text-white,
+html.light .bg-sky-500,
+html.light .bg-sky-500 .text-white,
+html.light .bg-emerald-500,
+html.light .bg-emerald-500 .text-white,
+html.light .bg-rose-500,
+html.light .bg-rose-500 .text-white,
+html.light .bg-indigo-600,
+html.light .bg-indigo-600 .text-white {
+  color: #FFFFFF !important;
 }
 
 html.light .text-slate-100,
-html.light .text-slate-200 {
-  color: #1e293b !important;
+html.light .text-slate-200,
+html.light .text-slate-300 {
+  color: #14123A !important;
 }
 
-html.light .text-slate-300,
-html.light .text-slate-400 {
-  color: #475569 !important;
-}
-
+html.light .text-slate-400,
 html.light .text-slate-500 {
-  color: #64748b !important;
+  color: #64748B !important;
 }
 
-/* Interactive hover states */
-html.light .hover\:bg-slate-800:hover,
-html.light .hover\:bg-slate-800\/50:hover,
-html.light .hover\:bg-slate-800\/60:hover,
-html.light .hover\:bg-slate-850:hover {
-  background-color: #f1f5f9 !important;
-}
-
-html.light .hover\:bg-slate-700:hover {
-  background-color: #e2e8f0 !important;
-}
-
-/* Form inputs, dropdowns, and selects */
 html.light input,
 html.light select,
 html.light textarea {
-  background-color: #ffffff !important;
-  color: #0f172a !important;
-  border-color: #cbd5e1 !important;
-}
-
-html.light input::placeholder,
-html.light select::placeholder,
-html.light textarea::placeholder {
-  color: #94a3b8 !important;
-}
-
-/* Data Tables */
-html.light table thead {
-  background-color: #f1f5f9 !important;
-  color: #475569 !important;
-  border-bottom: 1px solid #e2e8f0 !important;
-}
-
-html.light table tbody tr {
-  border-bottom: 1px solid #f1f5f9 !important;
-}
-
-html.light table tbody tr:hover {
-  background-color: #f8fafc !important;
-}
-
-/* ==============================================================================
-   SCROLLBARS
-   ============================================================================== */
-
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: #0f172a;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #334155;
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #475569;
-}
-
-html.light ::-webkit-scrollbar-track {
-  background: #f1f5f9;
-}
-
-html.light ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-}
-
-html.light ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background-color: #FFFFFF !important;
+  color: #14123A !important;
+  border-color: #CBD5E1 !important;
 }

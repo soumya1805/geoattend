@@ -3,7 +3,8 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Location, LiveEmployeePosition, EmployeeLocationHistory } from '../types';
 import { getLiveEmployeePositions, getEmployeeLocationTrail } from '../services/api';
-import { Navigation, RefreshCw, AlertTriangle, Battery, Clock, MapPin } from 'lucide-react';
+import { Navigation, RefreshCw, AlertTriangle, Battery, MapPin } from 'lucide-react';
+import { formatLocalTime } from '../utils/date';
 
 interface Props {
   locations: Location[];
@@ -172,79 +173,106 @@ export const LiveMapView: React.FC<Props> = ({ locations }) => {
           <div ref={mapContainerRef} className="w-full h-[500px] z-0" />
         </div>
 
-        {/* Live Employee List */}
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-col max-h-[500px]">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <h2 className="text-sm font-bold text-white">Tracked Employees ({positions.length})</h2>
-            {selectedUserId && (
-              <button
-                onClick={() => setSelectedUserId(null)}
-                className="text-[11px] font-semibold text-sky-400 hover:text-sky-300"
-              >
-                Clear Trail
-              </button>
-            )}
-          </div>
-
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-800/60 mt-2">
-            {positions.length === 0 ? (
-              <div className="py-12 text-center text-xs text-slate-400">
-                No employee location pings recorded yet. Pings appear automatically when employees check in or enable authorized shift tracking.
+        {/* Live Employee List & Out-of-Geofence Alerts */}
+        <div className="space-y-4 flex flex-col max-h-[500px]">
+          {positions.some((p) => !p.inside_location_id || p.geofence_event === 'EXIT' || p.geofence_event === 'OUTSIDE') && (
+            <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <div className="text-xs">
+                <p className="font-bold text-rose-700 dark:text-rose-400">Out of geofence</p>
+                <p className="text-rose-600 dark:text-rose-300 mt-0.5">
+                  {positions
+                    .filter((p) => !p.inside_location_id || p.geofence_event === 'EXIT' || p.geofence_event === 'OUTSIDE')
+                    .map((p) => p.user_name)
+                    .join(', ')}{' '}
+                  outside assigned perimeter
+                </p>
               </div>
-            ) : (
-              positions.map((pos) => (
-                <div
-                  key={pos.user_id}
-                  onClick={() => setSelectedUserId(pos.user_id)}
-                  className={`py-3 px-2 rounded-xl cursor-pointer transition ${
-                    selectedUserId === pos.user_id ? 'bg-sky-500/10' : 'hover:bg-slate-800/50'
-                  }`}
+            </div>
+          )}
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex-1 flex flex-col overflow-hidden shadow-sm">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+              <h2 className="text-sm font-extrabold text-[#14123A] dark:text-white">
+                Active Employees ({positions.length})
+              </h2>
+              {selectedUserId && (
+                <button
+                  onClick={() => setSelectedUserId(null)}
+                  className="text-[11px] font-bold text-[#4338CA] hover:text-indigo-500"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-bold text-white">{pos.user_name}</p>
-                      <p className="text-[11px] text-slate-400">{pos.department || pos.user_email}</p>
-                    </div>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        pos.is_mock_location
-                          ? 'bg-rose-500/10 text-rose-500'
-                          : pos.inside_location_id
-                          ? 'bg-emerald-500/10 text-emerald-500'
-                          : 'bg-amber-500/10 text-amber-500'
+                  Clear Trail
+                </button>
+              )}
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60 mt-2">
+              {positions.length === 0 ? (
+                <div className="py-12 text-center text-xs text-slate-500">
+                  No employee location pings recorded yet. Pings appear automatically when employees check in or enable authorized shift tracking.
+                </div>
+              ) : (
+                positions.map((pos) => {
+                  const initials = (pos.user_name || 'U')
+                    .trim()
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map((s) => s[0]?.toUpperCase() || '')
+                    .join('');
+                  const isInside = Boolean(pos.inside_location_id);
+                  return (
+                    <div
+                      key={pos.user_id}
+                      onClick={() => setSelectedUserId(pos.user_id)}
+                      className={`py-3 px-2.5 rounded-xl cursor-pointer transition ${
+                        selectedUserId === pos.user_id
+                          ? 'bg-indigo-50 dark:bg-indigo-500/15'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
                       }`}
                     >
-                      {pos.is_mock_location ? 'MOCK GPS' : pos.geofence_event || 'ACTIVE'}
-                    </span>
-                  </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-500/20 text-[#4338CA] dark:text-indigo-300 flex items-center justify-center text-[11px] font-extrabold shrink-0">
+                            {initials}
+                          </div>
+                          <div>
+                            <p className="text-xs font-extrabold text-[#14123A] dark:text-white">{pos.user_name}</p>
+                            <p className="text-[10px] text-slate-500">
+                              Updated {formatLocalTime(pos.last_updated)}
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                            pos.is_mock_location
+                              ? 'bg-rose-50 text-rose-600'
+                              : isInside
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-rose-50 text-rose-600'
+                          }`}
+                        >
+                          {pos.is_mock_location ? 'Mock GPS' : isInside ? 'Inside' : 'Outside'}
+                        </span>
+                      </div>
 
-                  <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-                    <span className="flex items-center gap-1">
-                      <MapPin className="w-3 h-3 text-sky-400" />
-                      {pos.inside_location_name || `${pos.latitude.toFixed(4)}, ${pos.longitude.toFixed(4)}`}
-                    </span>
-                    <span>±{pos.accuracy_meters.toFixed(0)}m</span>
-                    {pos.battery_level !== null && pos.battery_level !== undefined && (
-                      <span className="flex items-center gap-1">
-                        <Battery className="w-3 h-3" />
-                        {Math.round(pos.battery_level)}%
-                      </span>
-                    )}
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      {new Date(pos.last_updated).toLocaleTimeString()}
-                    </span>
-                  </div>
-
-                  {pos.is_mock_location && (
-                    <div className="mt-1.5 flex items-center gap-1 text-[10px] text-rose-400 font-semibold">
-                      <AlertTriangle className="w-3 h-3" />
-                      <span>Simulated GPS / Anomaly detected</span>
+                      <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-500 pl-10">
+                        <span className="flex items-center gap-1">
+                          <MapPin className="w-3 h-3 text-[#4338CA]" />
+                          {pos.inside_location_name || `${pos.latitude.toFixed(4)}, ${pos.longitude.toFixed(4)}`}
+                        </span>
+                        <span>±{pos.accuracy_meters.toFixed(0)}m</span>
+                        {pos.battery_level !== null && pos.battery_level !== undefined && (
+                          <span className="flex items-center gap-1">
+                            <Battery className="w-3 h-3" />
+                            {Math.round(pos.battery_level)}%
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  )}
-                </div>
-              ))
-            )}
+                  );
+                })
+              )}
+            </div>
           </div>
         </div>
       </div>

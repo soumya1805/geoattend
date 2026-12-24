@@ -1,64 +1,91 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { Text } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { MapPin, Building2, Clock, User, ShieldCheck, LucideIcon } from 'lucide-react-native';
+import { useAuth } from '../../src/context/AuthContext';
+
+function TabIcon({ focused, Icon }: { focused: boolean; Icon: LucideIcon }) {
+  return (
+    <View style={[styles.pill, focused && styles.pillActive]}>
+      <Icon size={20} color={focused ? '#4338CA' : '#64748B'} strokeWidth={2} />
+    </View>
+  );
+}
 
 export default function TabsLayout() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: '#0f172a',
-          borderTopColor: '#1e293b',
+          backgroundColor: '#FFFFFF',
+          borderTopColor: '#E2E8F0',
           borderTopWidth: 1,
-          height: 64,
+          height: 68,
           paddingBottom: 10,
           paddingTop: 8,
         },
-        tabBarActiveTintColor: '#38bdf8',
-        tabBarInactiveTintColor: '#64748b',
+        tabBarActiveTintColor: '#4338CA',
+        tabBarInactiveTintColor: '#64748B',
         tabBarLabelStyle: {
           fontSize: 11,
-          fontWeight: '600',
+          fontWeight: '700',
+          marginTop: 2,
         },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Check-In',
-          tabBarIcon: ({ focused }) => (
-            <Text style={{ fontSize: 20 }}>{focused ? '📍' : '📌'}</Text>
-          ),
+          title: 'Home',
+          tabBarIcon: ({ focused }) => <TabIcon focused={focused} Icon={MapPin} />,
         }}
       />
       <Tabs.Screen
         name="locations"
         options={{
-          title: 'Locations',
-          tabBarIcon: ({ focused }) => (
-            <Text style={{ fontSize: 20 }}>{focused ? '🏢' : '🏬'}</Text>
-          ),
+          title: 'Sites',
+          tabBarIcon: ({ focused }) => <TabIcon focused={focused} Icon={Building2} />,
         }}
       />
       <Tabs.Screen
         name="history"
         options={{
           title: 'History',
-          tabBarIcon: ({ focused }) => (
-            <Text style={{ fontSize: 20 }}>{focused ? '📋' : '📄'}</Text>
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon focused={focused} Icon={Clock} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',
-          tabBarIcon: ({ focused }) => (
-            <Text style={{ fontSize: 20 }}>{focused ? '👤' : '👥'}</Text>
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon focused={focused} Icon={User} />,
+        }}
+      />
+      <Tabs.Screen
+        name="admin"
+        options={{
+          title: 'Admin',
+          href: isAdmin ? undefined : null,
+          tabBarIcon: ({ focused }) => <TabIcon focused={focused} Icon={ShieldCheck} />,
         }}
       />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  pill: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pillActive: {
+    backgroundColor: '#EEF2FF',
+  },
+});

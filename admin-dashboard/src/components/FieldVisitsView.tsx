@@ -291,16 +291,16 @@ export const FieldVisitsView: React.FC<Props> = ({ users, locations = [] }) => {
                 visits.map((v) => (
                   <tr key={v.id} className="hover:bg-slate-800/40">
                     <td className="px-5 py-3.5">
-                      <p className="font-bold text-white">{v.title}</p>
-                      <p className="text-[11px] text-sky-400 font-medium">{v.client_name}</p>
-                      <p className="text-[10px] text-slate-500 font-mono flex items-center gap-1 mt-0.5">
+                      <p className="text-[13px] font-extrabold text-[#14123A] dark:text-white">{v.title}</p>
+                      <p className="text-xs text-[#4338CA] dark:text-sky-400 font-bold">{v.client_name}</p>
+                      <p className="text-[11px] text-slate-500 font-mono flex items-center gap-1 mt-0.5">
                         <MapPin className="w-3 h-3" />
                         {v.latitude.toFixed(4)}, {v.longitude.toFixed(4)} ({v.allowed_radius_meters}m)
                       </p>
                     </td>
                     <td className="px-5 py-3.5">
-                      <p className="font-semibold text-white">{v.assigned_user_name || `User #${v.assigned_user_id}`}</p>
-                      <p className="text-[11px] text-slate-400">{v.assigned_user_email}</p>
+                      <p className="text-[13px] font-bold text-[#14123A] dark:text-white">{v.assigned_user_name || `User #${v.assigned_user_id}`}</p>
+                      <p className="text-[11px] font-medium text-slate-500">{v.assigned_user_email}</p>
                     </td>
                     <td className="px-5 py-3.5">
                       <p className="text-slate-300 flex items-center gap-1">

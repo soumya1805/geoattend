@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { GeofenceMapPicker } from './GeofenceMapPicker';
 import { Location, LocationType, User } from '../types';
 import {
   MapPin,
@@ -246,15 +247,15 @@ export const LocationsView: React.FC<Props> = ({ locations, users, onReloadLocat
             >
               <div>
                 <div className="flex items-start justify-between gap-2 mb-3">
-                  <div className="flex items-center gap-2">
-                    <div className="p-2 rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-[#4338CA] dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/30">
                       <MapPin className="w-4 h-4" />
                     </div>
                     <div>
-                      <h2 className="text-sm font-bold text-white">{loc.name}</h2>
+                      <h2 className="text-sm font-extrabold text-[#14123A] dark:text-white">{loc.name}</h2>
                       <div className="flex items-center gap-1.5 mt-0.5">
-                        <span className="text-[10px] text-slate-400 font-mono">ID #{loc.id}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-400 text-[9px] font-bold">
+                        <span className="text-[10px] text-slate-500 font-mono">ID #{loc.id}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 text-[#4338CA] dark:text-indigo-300 text-[9px] font-bold">
                           {loc.location_type || 'OFFICE'}
                         </span>
                       </div>
@@ -427,6 +428,19 @@ export const LocationsView: React.FC<Props> = ({ locations, users, onReloadLocat
                   </div>
                 )}
               </div>
+
+              <GeofenceMapPicker
+                latitude={latitude ? parseFloat(latitude) : null}
+                longitude={longitude ? parseFloat(longitude) : null}
+                radiusMeters={radiusMeters ? parseFloat(radiusMeters) : 100}
+                onChange={(lat, lon, newRadius) => {
+                  setLatitude(String(lat));
+                  setLongitude(String(lon));
+                  if (newRadius !== undefined) {
+                    setRadiusMeters(String(newRadius));
+                  }
+                }}
+              />
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-400 mb-1">Site Name</label>

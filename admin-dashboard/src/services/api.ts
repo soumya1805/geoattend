@@ -24,9 +24,8 @@ import {
 } from '../types';
 
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL !== undefined
-    ? import.meta.env.VITE_API_BASE_URL
-    : '';
+  import.meta.env.VITE_API_BASE_URL ||
+  'https://geoattend-api-fa56.onrender.com';
 
 const TOKEN_KEY = 'geoattend_admin_token';
 const USER_KEY = 'geoattend_admin_user';

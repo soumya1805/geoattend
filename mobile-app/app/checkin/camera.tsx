@@ -13,6 +13,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions, CameraType } from 'expo-camera';
 import { authService } from '../../src/services/auth';
+import { Ionicons } from '@expo/vector-icons';
+import { formatLocalTime } from '../../src/utils/date';
 
 export default function CameraCheckinScreen() {
   const router = useRouter();
@@ -173,53 +175,56 @@ export default function CameraCheckinScreen() {
     });
   };
 
+  const isMock = params.isMockLocation === 'true';
+
   if (capturedPhotoUri) {
     return (
-      <SafeAreaView style={styles.previewContainer}>
-        <View style={styles.previewHeader}>
-          <Text style={styles.previewHeaderTitle}>
-            {purpose === 'face_enroll' ? 'Confirm Reference Face Photo' : 'Review Verification Photo'}
-          </Text>
-          <Text style={styles.previewHeaderSubtitle}>
-            Ensure your face is clearly visible and well-lit
-          </Text>
+      <SafeAreaView style={styles.darkScreen}>
+        <View style={styles.topBar}>
+          <TouchableOpacity style={styles.backBtn} onPress={handleRetake}>
+            <Ionicons name="chevron-back" size={20} color="#FFFFFF" />
+          </TouchableOpacity>
+          <Text style={styles.topTitle}>Verify it's you</Text>
+          <View style={{ width: 40 }} />
         </View>
 
-        <View style={styles.imageWrapper}>
-          <Image source={{ uri: capturedPhotoUri }} style={styles.previewImage} />
-          <View style={styles.watermarkBadge}>
-            <Text style={styles.watermarkLocation}>🏢 {params.locationName || 'GeoAttend Verification'}</Text>
-            {params.latitude ? (
-              <Text style={styles.watermarkMeta}>
-                GPS: {parseFloat(params.latitude).toFixed(4)}°, {parseFloat(params.longitude || '0').toFixed(4)}° (±{parseFloat(params.accuracy || '10').toFixed(1)}m)
-              </Text>
-            ) : null}
-            <Text style={styles.watermarkTime}>
-              Captured: {new Date(capturedTimestamp || '').toLocaleTimeString()}
+        <View style={styles.cameraFrame}>
+          <Image source={{ uri: capturedPhotoUri }} style={styles.cameraPreview} />
+          <View style={styles.ovalGuideCaptured} />
+        </View>
+
+        <Text style={styles.hintText}>Review your selfie before submitting</Text>
+
+        <View style={styles.checklistCard}>
+          <View style={styles.checkRow}>
+            <Ionicons name="checkmark-circle" size={18} color="#34D399" />
+            <Text style={styles.checkText}>Location inside geofence</Text>
+          </View>
+          <View style={styles.checkRow}>
+            <Ionicons name={isMock ? 'alert-circle' : 'checkmark-circle'} size={18} color={isMock ? '#F59E0B' : '#34D399'} />
+            <Text style={styles.checkText}>{isMock ? 'Mock GPS flag detected' : 'No mock GPS detected'}</Text>
+          </View>
+          <View style={styles.checkRow}>
+            <Ionicons name="checkmark-circle" size={18} color="#34D399" />
+            <Text style={styles.checkText}>
+              Selfie captured ({capturedTimestamp ? formatLocalTime(capturedTimestamp) : 'now'})
             </Text>
           </View>
         </View>
 
-        <View style={styles.actionButtonsRow}>
-          <TouchableOpacity
-            style={styles.retakeButton}
-            onPress={handleRetake}
-            disabled={isSubmittingExtra}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.retakeButtonText}>🔄 Retake</Text>
+        <View style={styles.actionRow}>
+          <TouchableOpacity style={styles.retakeBtn} onPress={handleRetake} disabled={isSubmittingExtra}>
+            <Ionicons name="refresh-outline" size={18} color="#FFFFFF" />
+            <Text style={styles.retakeText}>Retake</Text>
           </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.confirmButton}
-            onPress={handleConfirmAndProceed}
-            disabled={isSubmittingExtra}
-            activeOpacity={0.8}
-          >
+          <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirmAndProceed} disabled={isSubmittingExtra}>
             {isSubmittingExtra ? (
-              <ActivityIndicator color="#0f172a" />
+              <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.confirmButtonText}>✅ Confirm & Submit</Text>
+              <>
+                <Ionicons name="checkmark-circle-outline" size={18} color="#FFFFFF" />
+                <Text style={styles.confirmText}>Confirm & Check in</Text>
+              </>
             )}
           </TouchableOpacity>
         </View>
@@ -228,40 +233,61 @@ export default function CameraCheckinScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.cameraContainer}>
-      <View style={styles.cameraHeader}>
-        <TouchableOpacity style={styles.closeBtn} onPress={() => router.back()}>
-          <Text style={styles.closeBtnText}>✕</Text>
+    <SafeAreaView style={styles.darkScreen}>
+      <View style={styles.topBar}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+          <Ionicons name="chevron-back" size={20} color="#FFFFFF" />
         </TouchableOpacity>
-        <View style={styles.locBadge}>
-          <Text style={styles.locBadgeText}>📍 {params.locationName || 'Selfie Verification'}</Text>
-        </View>
+        <Text style={styles.topTitle}>Verify it's you</Text>
         <TouchableOpacity
-          style={styles.flipBtn}
-          onPress={() => setFacing((curr) => (curr === 'front' ? 'back' : 'front'))}
+          style={styles.backBtn}
+          onPress={() => setFacing((f) => (f === 'front' ? 'back' : 'front'))}
         >
-          <Text style={styles.flipBtnText}>🔄</Text>
+          <Ionicons name="camera-reverse-outline" size={18} color="#FFFFFF" />
         </TouchableOpacity>
       </View>
 
-      <View style={styles.viewfinderWrapper}>
-        <CameraView ref={cameraRef} style={StyleSheet.absoluteFillObject} facing={facing} />
-        <View style={styles.overlayGuide}>
-          <View style={styles.faceOval} />
-          <Text style={styles.guideHint}>Align your face inside the oval frame</Text>
+      <View style={styles.cameraFrame}>
+        <CameraView ref={cameraRef} style={styles.cameraPreview} facing={facing} />
+        <View style={styles.cornerTL} />
+        <View style={styles.cornerTR} />
+        <View style={styles.cornerBL} />
+        <View style={styles.cornerBR} />
+        <View style={styles.ovalGuide} />
+      </View>
+
+      <Text style={styles.hintText}>Hold still and keep your face inside the frame</Text>
+
+      <View style={styles.checklistCard}>
+        <View style={styles.checkRow}>
+          <Ionicons name="checkmark-circle" size={18} color="#34D399" />
+          <Text style={styles.checkText}>Location inside geofence</Text>
+        </View>
+        <View style={styles.checkRow}>
+          <Ionicons name={isMock ? 'alert-circle' : 'checkmark-circle'} size={18} color={isMock ? '#F59E0B' : '#34D399'} />
+          <Text style={styles.checkText}>{isMock ? 'Mock GPS flag detected' : 'No mock GPS detected'}</Text>
+        </View>
+        <View style={styles.checkRow}>
+          <Ionicons name="time-outline" size={18} color="#FBBF24" />
+          <Text style={styles.checkText}>Selfie not captured yet</Text>
         </View>
       </View>
 
-      <View style={styles.cameraFooter}>
+      <View style={styles.captureWrap}>
         <TouchableOpacity
-          style={[styles.shutterOuter, isCapturing && { opacity: 0.6 }]}
+          style={styles.captureOuter}
           onPress={takePhoto}
           disabled={isCapturing}
-          activeOpacity={0.7}
+          activeOpacity={0.85}
         >
-          {isCapturing ? <ActivityIndicator color="#0f172a" /> : <View style={styles.shutterInner} />}
+          <View style={styles.captureInner}>
+            {isCapturing ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Ionicons name="camera-outline" size={28} color="#FFFFFF" />
+            )}
+          </View>
         </TouchableOpacity>
-        <Text style={styles.shutterHint}>Tap to capture live verification photo</Text>
       </View>
     </SafeAreaView>
   );
@@ -270,167 +296,129 @@ export default function CameraCheckinScreen() {
 const styles = StyleSheet.create({
   permissionContainer: {
     flex: 1,
-    backgroundColor: '#0f172a',
+    backgroundColor: '#14123A',
     justifyContent: 'center',
+    alignItems: 'center',
     padding: 24,
   },
   permissionCard: {
-    backgroundColor: '#1e293b',
+    width: '100%',
+    backgroundColor: '#1E1B4B',
     borderRadius: 24,
     padding: 24,
-    borderWidth: 1,
-    borderColor: '#334155',
     alignItems: 'center',
   },
-  permissionIcon: { fontSize: 44, marginBottom: 14 },
-  permissionTitle: { fontSize: 20, fontWeight: '800', color: '#ffffff', textAlign: 'center' },
-  permissionDesc: {
-    fontSize: 13,
-    color: '#cbd5e1',
-    textAlign: 'center',
-    marginTop: 10,
-    lineHeight: 20,
-  },
+  permissionIcon: { fontSize: 36, marginBottom: 12 },
+  permissionTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '800', marginBottom: 8 },
+  permissionDesc: { color: '#CBD5E1', fontSize: 13, textAlign: 'center', marginBottom: 16 },
   policyHighlight: {
-    backgroundColor: 'rgba(56, 189, 248, 0.1)',
+    backgroundColor: 'rgba(52, 211, 153, 0.12)',
     borderRadius: 12,
     padding: 12,
-    marginTop: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.3)',
+    marginBottom: 18,
   },
-  policyHighlightText: { color: '#bae6fd', fontSize: 12, lineHeight: 18 },
-  grantButton: {
-    backgroundColor: '#38bdf8',
-    borderRadius: 12,
-    paddingVertical: 14,
-    width: '100%',
-    alignItems: 'center',
-    marginTop: 20,
-  },
-  grantButtonText: { color: '#0f172a', fontWeight: '800', fontSize: 15 },
-  cancelButton: { marginTop: 14, paddingVertical: 8 },
-  cancelButtonText: { color: '#94a3b8', fontSize: 13, fontWeight: '600' },
-  cameraContainer: { flex: 1, backgroundColor: '#020617' },
-  cameraHeader: {
+  policyHighlightText: { color: '#34D399', fontSize: 12, textAlign: 'center' },
+  permissionSubtitle: { color: '#CBD5E1', fontSize: 13, textAlign: 'center', marginBottom: 20 },
+  grantButton: { backgroundColor: '#4338CA', paddingHorizontal: 22, paddingVertical: 12, borderRadius: 14 },
+  grantButtonText: { color: '#FFFFFF', fontWeight: '700' },
+  cancelButton: { marginTop: 14 },
+  cancelButtonText: { color: '#94A3B8', fontSize: 13 },
+  darkScreen: { flex: 1, backgroundColor: '#14123A', paddingHorizontal: 20, paddingBottom: 20 },
+  topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
     paddingVertical: 12,
   },
-  closeBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#1e293b',
-    justifyContent: 'center',
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: '#1E1B4B',
     alignItems: 'center',
-  },
-  closeBtnText: { color: '#ffffff', fontSize: 16, fontWeight: '700' },
-  locBadge: {
-    backgroundColor: 'rgba(30, 41, 59, 0.9)',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  locBadgeText: { color: '#f8fafc', fontSize: 12, fontWeight: '700' },
-  flipBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#1e293b',
     justifyContent: 'center',
-    alignItems: 'center',
   },
-  flipBtnText: { fontSize: 18 },
-  viewfinderWrapper: {
+  topTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
+  cameraFrame: {
     flex: 1,
-    marginHorizontal: 16,
+    maxHeight: 360,
     borderRadius: 24,
     overflow: 'hidden',
-    backgroundColor: '#0f172a',
-  },
-  overlayGuide: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: 'center',
+    backgroundColor: '#1E1B4B',
     alignItems: 'center',
-  },
-  faceOval: {
-    width: 220,
-    height: 290,
-    borderRadius: 140,
-    borderWidth: 3,
-    borderColor: '#38bdf8',
-    borderStyle: 'dashed',
-  },
-  guideHint: {
-    marginTop: 18,
-    color: '#ffffff',
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 12,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  cameraFooter: { alignItems: 'center', paddingVertical: 20 },
-  shutterOuter: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    borderWidth: 4,
-    borderColor: '#38bdf8',
     justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
+    marginTop: 6,
   },
-  shutterInner: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#38bdf8' },
-  shutterHint: { color: '#94a3b8', fontSize: 12, marginTop: 10 },
-  previewContainer: { flex: 1, backgroundColor: '#0f172a', padding: 20 },
-  previewHeader: { marginBottom: 14 },
-  previewHeaderTitle: { fontSize: 22, fontWeight: '800', color: '#ffffff' },
-  previewHeaderSubtitle: { fontSize: 13, color: '#94a3b8', marginTop: 4 },
-  imageWrapper: {
-    flex: 1,
-    borderRadius: 20,
-    overflow: 'hidden',
-    backgroundColor: '#1e293b',
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  previewImage: { width: '100%', height: '100%', resizeMode: 'cover' },
-  watermarkBadge: {
+  cameraPreview: { width: '100%', height: '100%' },
+  ovalGuide: {
     position: 'absolute',
-    bottom: 12,
-    left: 12,
-    right: 12,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
-    borderRadius: 12,
-    padding: 12,
+    width: 210,
+    height: 270,
+    borderRadius: 135,
+    borderWidth: 2.5,
+    borderStyle: 'dashed',
+    borderColor: '#34D399',
   },
-  watermarkLocation: { color: '#ffffff', fontWeight: '700', fontSize: 13 },
-  watermarkMeta: { color: '#38bdf8', fontSize: 11, marginTop: 2 },
-  watermarkTime: { color: '#94a3b8', fontSize: 11, marginTop: 2 },
-  actionButtonsRow: { flexDirection: 'row', gap: 12, marginTop: 16 },
-  retakeButton: {
+  ovalGuideCaptured: {
+    position: 'absolute',
+    width: 210,
+    height: 270,
+    borderRadius: 135,
+    borderWidth: 2.5,
+    borderColor: '#34D399',
+  },
+  cornerTL: { position: 'absolute', top: 18, left: 18, width: 28, height: 28, borderTopWidth: 3, borderLeftWidth: 3, borderColor: '#FFFFFF', borderTopLeftRadius: 10 },
+  cornerTR: { position: 'absolute', top: 18, right: 18, width: 28, height: 28, borderTopWidth: 3, borderRightWidth: 3, borderColor: '#FFFFFF', borderTopRightRadius: 10 },
+  cornerBL: { position: 'absolute', bottom: 18, left: 18, width: 28, height: 28, borderBottomWidth: 3, borderLeftWidth: 3, borderColor: '#FFFFFF', borderBottomLeftRadius: 10 },
+  cornerBR: { position: 'absolute', bottom: 18, right: 18, width: 28, height: 28, borderBottomWidth: 3, borderRightWidth: 3, borderColor: '#FFFFFF', borderBottomRightRadius: 10 },
+  hintText: { color: '#CBD5E1', fontSize: 13, textAlign: 'center', marginVertical: 14 },
+  checklistCard: {
+    backgroundColor: '#1E1B4B',
+    borderRadius: 18,
+    padding: 16,
+    gap: 10,
+    marginBottom: 18,
+  },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  checkText: { color: '#F1F5F9', fontSize: 13, fontWeight: '600' },
+  captureWrap: { alignItems: 'center', justifyContent: 'center' },
+  captureOuter: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  captureInner: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#4338CA',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionRow: { flexDirection: 'row', gap: 12 },
+  retakeBtn: {
     flex: 1,
-    backgroundColor: '#1e293b',
-    borderRadius: 14,
-    paddingVertical: 15,
+    minHeight: 50,
+    borderRadius: 16,
+    backgroundColor: '#1E1B4B',
+    flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#334155',
+    justifyContent: 'center',
+    gap: 8,
   },
-  retakeButtonText: { color: '#e2e8f0', fontWeight: '700', fontSize: 15 },
-  confirmButton: {
+  retakeText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+  confirmBtn: {
     flex: 2,
-    backgroundColor: '#38bdf8',
-    borderRadius: 14,
-    paddingVertical: 15,
+    minHeight: 50,
+    borderRadius: 16,
+    backgroundColor: '#4338CA',
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
-  confirmButtonText: { color: '#0f172a', fontWeight: '800', fontSize: 15 },
+  confirmText: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
 });

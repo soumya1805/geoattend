@@ -13,9 +13,11 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Mail, Lock, Eye, EyeOff, ArrowRight, ShieldCheck, AlertCircle } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import { secureStorage } from '../../src/services/storage';
 import { STORAGE_KEYS, DEFAULT_API_URL } from '../../src/constants/config';
+import { IsometricCitySvg } from '../../src/components/Illustrations';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -27,7 +29,6 @@ export default function LoginScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Server URL configuration for local / emulator testing
   const [showServerConfig, setShowServerConfig] = useState(false);
   const [serverUrl, setServerUrl] = useState(DEFAULT_API_URL);
 
@@ -51,166 +52,142 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     if (!validate()) return;
-
     setIsLoading(true);
     setErrorMessage(null);
-
     try {
       await login(email.trim().toLowerCase(), password);
-      // AuthProvider triggers redirect in app/index or we can push to tabs
       router.replace('/(tabs)');
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Authentication failed. Please check your credentials.');
+    } catch (error: any) {
+      setErrorMessage(error?.message || 'Unable to sign in. Please check your credentials.');
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleSaveServerUrl = async () => {
-    try {
-      await secureStorage.setItem(STORAGE_KEYS.API_URL_OVERRIDE, serverUrl.trim());
-      Alert.alert('Server Configured', `Backend API URL updated to:\n${serverUrl}`);
-      setShowServerConfig(false);
-    } catch {
-      Alert.alert('Error', 'Failed to store server URL setting.');
+    const cleaned = serverUrl.trim().replace(/\/+$/, '');
+    if (!cleaned.startsWith('http://') && !cleaned.startsWith('https://')) {
+      Alert.alert('Invalid URL', 'Server URL must start with http:// or https://');
+      return;
     }
+    await secureStorage.setItem(STORAGE_KEYS.API_URL_OVERRIDE, cleaned);
+    setServerUrl(cleaned);
+    setShowServerConfig(false);
+    Alert.alert('Saved', `Server URL updated to ${cleaned}`);
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={styles.logoBadge}>
-              <Text style={styles.logoIcon}>📍</Text>
-            </View>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Deep Navy Hero with Isometric City */}
+          <View style={styles.hero}>
+            <IsometricCitySvg width={270} height={165} />
             <Text style={styles.brandTitle}>GeoAttend</Text>
-            <Text style={styles.welcomeText}>Employee Sign In</Text>
-            <Text style={styles.subText}>
-              Authenticate with your enterprise credentials
-            </Text>
+            <Text style={styles.brandTagline}>Right place. Right person. Right time.</Text>
           </View>
 
-          {/* Form */}
-          <View style={styles.formCard}>
+          {/* White Bottom Sheet */}
+          <View style={styles.sheet}>
+            <Text style={styles.welcomeTitle}>Welcome back</Text>
+
             {errorMessage && (
               <View style={styles.errorBox}>
-                <Text style={styles.errorText}>⚠️ {errorMessage}</Text>
+                <AlertCircle size={18} color="#DC2626" />
+                <Text style={styles.errorText}>{errorMessage}</Text>
               </View>
             )}
 
-            {/* Email Field */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Work Email</Text>
+            <Text style={styles.label}>Work email</Text>
+            <View style={styles.inputRow}>
+              <Mail size={18} color="#4338CA" style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
-                placeholder="name@company.com"
-                placeholderTextColor="#64748b"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
                 value={email}
-                onChangeText={(text) => {
-                  setEmail(text);
-                  if (errorMessage) setErrorMessage(null);
-                }}
+                onChangeText={setEmail}
+                placeholder="you@company.com"
+                placeholderTextColor="#94A3B8"
+                autoCapitalize="none"
+                keyboardType="email-address"
               />
             </View>
 
-            {/* Password Field */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Password</Text>
-              <View style={styles.passwordContainer}>
-                <TextInput
-                  style={styles.passwordInput}
-                  placeholder="Enter your password"
-                  placeholderTextColor="#64748b"
-                  secureTextEntry={!showPassword}
-                  autoCapitalize="none"
-                  value={password}
-                  onChangeText={(text) => {
-                    setPassword(text);
-                    if (errorMessage) setErrorMessage(null);
-                  }}
-                />
-                <TouchableOpacity
-                  style={styles.eyeButton}
-                  onPress={() => setShowPassword(!showPassword)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.eyeText}>{showPassword ? 'Hide' : 'Show'}</Text>
-                </TouchableOpacity>
-              </View>
+            <Text style={styles.label}>Password</Text>
+            <View style={styles.inputRow}>
+              <Lock size={18} color="#4338CA" style={styles.inputIcon} />
+              <TextInput
+                style={styles.input}
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Your password"
+                placeholderTextColor="#94A3B8"
+                secureTextEntry={!showPassword}
+              />
+              <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeBtn}>
+                {showPassword ? <EyeOff size={18} color="#64748B" /> : <Eye size={18} color="#64748B" />}
+              </TouchableOpacity>
             </View>
 
-            {/* Forgot Password Link */}
             <TouchableOpacity
-              style={styles.forgotPasswordContainer}
-              onPress={() => router.push('/(auth)/forgot-password')}
-            >
-              <Text style={styles.forgotPasswordText}>Forgot password?</Text>
-            </TouchableOpacity>
-
-            {/* Submit Button */}
-            <TouchableOpacity
-              style={[styles.loginButton, isLoading && styles.loginButtonDisabled]}
+              style={[styles.signInBtn, isLoading && styles.signInBtnDisabled]}
               onPress={handleLogin}
               disabled={isLoading}
-              activeOpacity={0.8}
+              activeOpacity={0.85}
             >
               {isLoading ? (
-                <View style={styles.buttonLoadingRow}>
-                  <ActivityIndicator color="#ffffff" size="small" />
-                  <Text style={styles.loginButtonText}>Authenticating...</Text>
-                </View>
+                <ActivityIndicator color="#FFFFFF" />
               ) : (
-                <Text style={styles.loginButtonText}>Sign In</Text>
+                <View style={styles.signInInner}>
+                  <Text style={styles.signInText}>Sign in</Text>
+                  <ArrowRight size={18} color="#FFFFFF" />
+                </View>
               )}
             </TouchableOpacity>
-          </View>
 
-          {/* Registration Navigation */}
-          <View style={styles.footerLinkRow}>
-            <Text style={styles.footerPrompt}>Don't have an employee account?</Text>
-            <TouchableOpacity onPress={() => router.push('/(auth)/register')}>
-              <Text style={styles.registerLink}>Register</Text>
-            </TouchableOpacity>
-          </View>
+            <View style={styles.linksRow}>
+              <TouchableOpacity onPress={() => router.push('/(auth)/forgot-password')}>
+                <Text style={styles.linkText}>Forgot password?</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => router.push('/(auth)/register')}>
+                <Text style={styles.linkText}>Create account</Text>
+              </TouchableOpacity>
+            </View>
 
-          {/* Server Settings Accordion (Essential for Android emulator vs Physical Device testing) */}
-          <View style={styles.serverConfigContainer}>
             <TouchableOpacity
               onPress={() => setShowServerConfig(!showServerConfig)}
               style={styles.serverToggle}
             >
               <Text style={styles.serverToggleText}>
-                ⚙️ {showServerConfig ? 'Hide Server URL Settings' : 'Configure Backend Server URL'}
+                {showServerConfig ? 'Hide server settings' : 'Configure Backend Server URL'}
               </Text>
             </TouchableOpacity>
 
             {showServerConfig && (
-              <View style={styles.serverCard}>
-                <Text style={styles.serverDesc}>
-                  Android emulator uses http://10.0.2.2:8000. Physical devices need your PC's Wi-Fi IP (e.g. http://192.168.1.50:8000).
-                </Text>
+              <View style={styles.serverBox}>
                 <TextInput
                   style={styles.serverInput}
                   value={serverUrl}
                   onChangeText={setServerUrl}
                   autoCapitalize="none"
-                  autoCorrect={false}
-                  placeholder="http://10.0.2.2:8000"
-                  placeholderTextColor="#64748b"
+                  placeholder="https://geoattend-api-fa56.onrender.com"
                 />
                 <TouchableOpacity style={styles.saveServerBtn} onPress={handleSaveServerUrl}>
-                  <Text style={styles.saveServerBtnText}>Apply Server URL</Text>
+                  <Text style={styles.saveServerText}>Save</Text>
                 </TouchableOpacity>
               </View>
             )}
+
+            <View style={styles.footerBadge}>
+              <ShieldCheck size={15} color="#059669" />
+              <Text style={styles.footerText}>Protected by GPS and selfie verification</Text>
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -219,208 +196,79 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
+  safeArea: { flex: 1, backgroundColor: '#14123A' },
+  scrollContent: { flexGrow: 1, backgroundColor: '#14123A' },
+  hero: {
+    alignItems: 'center',
+    paddingTop: 18,
+    paddingBottom: 24,
+    paddingHorizontal: 20,
+    backgroundColor: '#14123A',
+  },
+  brandTitle: { fontSize: 30, fontWeight: '800', color: '#FFFFFF', marginTop: 4, letterSpacing: -0.5 },
+  brandTagline: { fontSize: 13, color: '#CBD5E1', marginTop: 4 },
+  sheet: {
     flex: 1,
-    backgroundColor: '#0f172a',
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 24,
   },
-  container: {
-    padding: 24,
-    flexGrow: 1,
-    justifyContent: 'center',
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: 28,
-  },
-  logoBadge: {
-    width: 68,
-    height: 68,
-    borderRadius: 20,
-    backgroundColor: '#1e293b',
-    borderWidth: 2,
-    borderColor: '#38bdf8',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  logoIcon: {
-    fontSize: 32,
-  },
-  brandTitle: {
-    fontSize: 26,
-    fontWeight: '800',
-    color: '#ffffff',
-  },
-  welcomeText: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#38bdf8',
-    marginTop: 4,
-  },
-  subText: {
-    fontSize: 13,
-    color: '#94a3b8',
-    marginTop: 4,
-  },
-  formCard: {
-    backgroundColor: '#1e293b',
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
+  welcomeTitle: { fontSize: 22, fontWeight: '800', color: '#14123A', marginBottom: 18 },
   errorBox: {
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    borderWidth: 1,
-    borderColor: '#ef4444',
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 16,
-  },
-  errorText: {
-    color: '#fca5a5',
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  inputGroup: {
-    marginBottom: 16,
-  },
-  inputLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#cbd5e1',
-    marginBottom: 6,
-  },
-  input: {
-    backgroundColor: '#0f172a',
-    borderWidth: 1,
-    borderColor: '#334155',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    color: '#ffffff',
-    fontSize: 15,
-  },
-  passwordContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#0f172a',
-    borderWidth: 1,
-    borderColor: '#334155',
-    borderRadius: 12,
-  },
-  passwordInput: {
-    flex: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    color: '#ffffff',
-    fontSize: 15,
-  },
-  eyeButton: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  eyeText: {
-    color: '#38bdf8',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  forgotPasswordContainer: {
-    alignSelf: 'flex-end',
-    marginBottom: 20,
-  },
-  forgotPasswordText: {
-    color: '#94a3b8',
-    fontSize: 13,
-  },
-  loginButton: {
-    backgroundColor: '#2563eb',
-    paddingVertical: 15,
-    borderRadius: 12,
-    alignItems: 'center',
-    shadowColor: '#2563eb',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  loginButtonDisabled: {
-    opacity: 0.6,
-  },
-  buttonLoadingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 14,
   },
-  loginButtonText: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  footerLinkRow: {
+  errorText: { color: '#DC2626', fontSize: 12, flex: 1 },
+  label: { fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6, marginTop: 8 },
+  inputRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F4F5FC',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    minHeight: 48,
+    marginBottom: 8,
+  },
+  inputIcon: { marginRight: 10 },
+  input: { flex: 1, fontSize: 14, color: '#14123A', paddingVertical: 10 },
+  eyeBtn: { padding: 6 },
+  signInBtn: {
+    backgroundColor: '#4338CA',
+    borderRadius: 16,
+    minHeight: 52,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 24,
-    gap: 6,
+    marginTop: 18,
   },
-  footerPrompt: {
-    color: '#94a3b8',
-    fontSize: 14,
-  },
-  registerLink: {
-    color: '#38bdf8',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  serverConfigContainer: {
-    marginTop: 32,
-    borderTopWidth: 1,
-    borderTopColor: '#334155',
-    paddingTop: 16,
-  },
-  serverToggle: {
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  serverToggleText: {
-    color: '#64748b',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  serverCard: {
-    backgroundColor: '#1e293b',
-    padding: 14,
-    borderRadius: 12,
-    marginTop: 8,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  serverDesc: {
-    color: '#94a3b8',
-    fontSize: 11,
-    lineHeight: 15,
-    marginBottom: 10,
-  },
+  signInBtnDisabled: { opacity: 0.7 },
+  signInInner: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  signInText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  linksRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16 },
+  linkText: { fontSize: 12, fontWeight: '600', color: '#4338CA' },
+  serverToggle: { alignItems: 'center', marginTop: 14 },
+  serverToggleText: { fontSize: 11, color: '#94A3B8' },
+  serverBox: { flexDirection: 'row', gap: 8, marginTop: 10, alignItems: 'center' },
   serverInput: {
-    backgroundColor: '#0f172a',
-    borderWidth: 1,
-    borderColor: '#475569',
-    borderRadius: 8,
-    padding: 10,
-    color: '#ffffff',
-    fontSize: 13,
-    marginBottom: 10,
-  },
-  saveServerBtn: {
-    backgroundColor: '#334155',
+    flex: 1,
+    backgroundColor: '#F4F5FC',
+    borderRadius: 10,
+    paddingHorizontal: 10,
     paddingVertical: 8,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  saveServerBtnText: {
-    color: '#f8fafc',
     fontSize: 12,
-    fontWeight: '600',
+    color: '#14123A',
   },
+  saveServerBtn: { backgroundColor: '#14123A', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
+  saveServerText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  footerBadge: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 28 },
+  footerText: { fontSize: 11, color: '#64748B' },
 });

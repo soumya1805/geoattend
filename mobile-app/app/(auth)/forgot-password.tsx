@@ -199,7 +199,7 @@ export default function ForgotPasswordScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#0f172a' },
+  safeArea: { flex: 1, backgroundColor: '#14123A' },
   container: { padding: 24, flexGrow: 1, justifyContent: 'space-between' },
   header: { alignItems: 'center', marginTop: 16 },
   iconCircle: {
