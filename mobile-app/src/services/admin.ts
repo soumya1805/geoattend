@@ -1,5 +1,5 @@
 import { apiRequest } from './api';
-import { Checkin, FieldVisit, LeaveRequest, Location, User } from '../types';
+import { AttendanceRecord, Checkin, FieldVisit, LeaveRequest, Location, User } from '../types';
 
 export interface AdminSummaryReport {
   total_checkins: number;
@@ -10,6 +10,8 @@ export interface AdminSummaryReport {
   present_today: number;
   absent_today: number;
   late_today: number;
+  on_leave_today?: number;
+  missing_checkouts_count?: number;
 }
 
 export interface LiveEmployeePos {
@@ -19,17 +21,46 @@ export interface LiveEmployeePos {
   latitude: number;
   longitude: number;
   accuracy_meters: number;
+  battery_level?: number | null;
   inside_location_id?: number | null;
   inside_location_name?: string | null;
   geofence_event?: string | null;
+  is_mock_location?: boolean;
   last_updated: string;
+}
+
+export interface AnalyticsSummary {
+  days: number;
+  daily_trends: Array<{ date: string; total_checkins: number; verified: number; late: number }>;
+  department_breakdown: Array<{ department: string; total_employees: number; present_checkins: number }>;
+  mode_breakdown: Array<{ mode: string; count: number }>;
+  average_working_hours: number;
+  monthly_attendance_percentage: number;
+}
+
+export interface AuditLogItem {
+  id: number;
+  actor_user_id?: number | null;
+  action: string;
+  target_type?: string | null;
+  details?: string | null;
+  created_at: string;
 }
 
 export const adminMobileService = {
   getSummary: () => apiRequest<AdminSummaryReport>('/admin/reports/attendance', { requiresAuth: true }),
+  getAnalytics: (days = 14) =>
+    apiRequest<AnalyticsSummary>(`/admin/reports/analytics?days=${days}`, { requiresAuth: true }),
+  getRecords: () => apiRequest<AttendanceRecord[]>('/admin/records?limit=50', { requiresAuth: true }),
   getUsers: () => apiRequest<User[]>('/admin/users?limit=200', { requiresAuth: true }),
   createUser: (payload: { name: string; email: string; password: string; role: string; department?: string }) =>
     apiRequest<User>('/admin/users', { method: 'POST', body: JSON.stringify(payload), requiresAuth: true }),
+  toggleUserActive: (userId: number, isActive: boolean) =>
+    apiRequest<User>(`/admin/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_active: isActive }),
+      requiresAuth: true,
+    }),
   getLocations: () => apiRequest<Location[]>('/admin/locations', { requiresAuth: true }),
   createLocation: (payload: {
     name: string;
@@ -50,7 +81,7 @@ export const adminMobileService = {
     });
   },
   getCheckins: (status?: string) => {
-    const qs = status ? `?status=${status}&limit=30` : '?limit=30';
+    const qs = status && status !== 'ALL' ? `?status=${status}&limit=40` : '?limit=40';
     return apiRequest<{ items: Checkin[]; total: number }>(`/admin/checkins${qs}`, { requiresAuth: true });
   },
   reviewCheckin: (checkinId: number, status: 'VERIFIED' | 'REJECTED', notes?: string) =>
@@ -72,10 +103,12 @@ export const adminMobileService = {
     scheduled_date: string;
   }) => apiRequest<FieldVisit>('/field-visits/admin', { method: 'POST', body: JSON.stringify(payload), requiresAuth: true }),
   getPendingLeaves: () => apiRequest<LeaveRequest[]>('/leaves/admin/all?status_filter=PENDING', { requiresAuth: true }),
+  getAllLeaves: () => apiRequest<LeaveRequest[]>('/leaves/admin/all', { requiresAuth: true }),
   reviewLeave: (leaveId: number, status: 'APPROVED' | 'REJECTED') =>
     apiRequest<LeaveRequest>(`/leaves/admin/${leaveId}/review`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
       requiresAuth: true,
     }),
+  getAuditLogs: () => apiRequest<AuditLogItem[]>('/admin/audit-logs?limit=40', { requiresAuth: true }),
 };

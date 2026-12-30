@@ -23,6 +23,7 @@ export default function LoginScreen() {
   const router = useRouter();
   const { login } = useAuth();
 
+  const [loginMode, setLoginMode] = useState<'EMPLOYEE' | 'ADMIN'>('EMPLOYEE');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -55,8 +56,17 @@ export default function LoginScreen() {
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      await login(email.trim().toLowerCase(), password);
-      router.replace('/(tabs)');
+      const res: any = await login(email.trim().toLowerCase(), password);
+      const role = res?.user?.role;
+      if (loginMode === 'ADMIN' && role !== 'ADMIN') {
+        setErrorMessage('This account does not have Super Admin privileges.');
+        return;
+      }
+      if (role === 'ADMIN') {
+        router.replace('/(admin)' as any);
+      } else {
+        router.replace('/(tabs)');
+      }
     } catch (error: any) {
       setErrorMessage(error?.message || 'Unable to sign in. Please check your credentials.');
     } finally {
@@ -96,7 +106,28 @@ export default function LoginScreen() {
 
           {/* White Bottom Sheet */}
           <View style={styles.sheet}>
-            <Text style={styles.welcomeTitle}>Welcome back</Text>
+            <View style={styles.modeSwitchRow}>
+              <TouchableOpacity
+                style={[styles.modeTab, loginMode === 'EMPLOYEE' && styles.modeTabActive]}
+                onPress={() => setLoginMode('EMPLOYEE')}
+              >
+                <Text style={[styles.modeTabText, loginMode === 'EMPLOYEE' && styles.modeTabTextActive]}>
+                  Employee Login
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modeTab, loginMode === 'ADMIN' && styles.modeTabActive]}
+                onPress={() => setLoginMode('ADMIN')}
+              >
+                <Text style={[styles.modeTabText, loginMode === 'ADMIN' && styles.modeTabTextActive]}>
+                  Super Admin Login
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.welcomeTitle}>
+              {loginMode === 'ADMIN' ? 'Super Admin Portal' : 'Welcome back'}
+            </Text>
 
             {errorMessage && (
               <View style={styles.errorBox}>
@@ -217,6 +248,17 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   welcomeTitle: { fontSize: 22, fontWeight: '800', color: '#14123A', marginBottom: 18 },
+  modeSwitchRow: {
+    flexDirection: 'row',
+    backgroundColor: '#F4F5FC',
+    borderRadius: 14,
+    padding: 4,
+    marginBottom: 16,
+  },
+  modeTab: { flex: 1, paddingVertical: 10, borderRadius: 11, alignItems: 'center' },
+  modeTabActive: { backgroundColor: '#4338CA' },
+  modeTabText: { fontSize: 12, fontWeight: '700', color: '#64748B' },
+  modeTabTextActive: { color: '#FFFFFF' },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',

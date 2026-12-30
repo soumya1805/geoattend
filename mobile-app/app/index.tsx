@@ -10,7 +10,11 @@ export default function Index() {
   useEffect(() => {
     if (!isLoading) {
       if (user) {
-        router.replace('/(tabs)');
+        if (user.role === 'ADMIN') {
+          router.replace('/(admin)' as any);
+        } else {
+          router.replace('/(tabs)');
+        }
       } else {
         router.replace('/(auth)/welcome');
       }
