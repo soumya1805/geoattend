@@ -13,7 +13,7 @@ import {
 import Svg, { Circle as SvgCircle, Polygon as SvgPolygon, Polyline as SvgPolyline } from 'react-native-svg';
 import { Search, Plus, Minus, MapPin, Pencil, RotateCcw } from 'lucide-react-native';
 
-const MAP_HEIGHT = 220;
+const MAP_HEIGHT = 230;
 const TILE_SIZE = 256;
 
 function latLngToWorld(lat: number, lng: number, zoom: number) {
@@ -73,8 +73,23 @@ export function MobileGeofencePicker({
   const safeLng = isNaN(longitude) ? 77.9912 : longitude;
   const safeRadius = isNaN(radiusMeters) || radiusMeters < 15 ? 100 : radiusMeters;
 
+  // Keep a separate map viewport center so drawing/tapping never jumps the map tiles
+  const [viewCenter, setViewCenter] = useState<{ lat: number; lng: number }>({
+    lat: safeLat,
+    lng: safeLng,
+  });
+  const skipViewSyncRef = useRef(false);
+
+  useEffect(() => {
+    if (skipViewSyncRef.current) {
+      skipViewSyncRef.current = false;
+      return;
+    }
+    setViewCenter({ lat: safeLat, lng: safeLng });
+  }, [safeLat, safeLng]);
+
   const mapWidth = Dimensions.get('window').width - 72;
-  const centerWorld = latLngToWorld(safeLat, safeLng, zoom);
+  const centerWorld = latLngToWorld(viewCenter.lat, viewCenter.lng, zoom);
   const topLeftX = centerWorld.x - mapWidth / 2;
   const topLeftY = centerWorld.y - MAP_HEIGHT / 2;
 
@@ -102,19 +117,28 @@ export function MobileGeofencePicker({
   };
 
   const strokeRef = useRef<Array<{ lat: number; lng: number }>>([]);
+  const lastPixelRef = useRef<{ x: number; y: number } | null>(null);
 
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
+      onStartShouldSetPanResponderCapture: () => stateRef.current.mode === 'DRAW',
       onMoveShouldSetPanResponder: () => stateRef.current.mode === 'DRAW',
+      onMoveShouldSetPanResponderCapture: () => stateRef.current.mode === 'DRAW',
+      onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: (evt) => {
         const { locationX, locationY } = evt.nativeEvent;
         const s = stateRef.current;
-        const coords = worldToLatLng(s.topLeftX + locationX, s.topLeftY + locationY, s.zoom);
+        const clampedX = Math.max(0, Math.min(mapWidth, locationX));
+        const clampedY = Math.max(0, Math.min(MAP_HEIGHT, locationY));
+        const coords = worldToLatLng(s.topLeftX + clampedX, s.topLeftY + clampedY, s.zoom);
         if (s.mode === 'PIN') {
+          skipViewSyncRef.current = true;
           s.onChange(Number(coords.lat.toFixed(6)), Number(coords.lng.toFixed(6)), s.safeRadius);
         } else {
           s.onDrawStateChange?.(true);
+          lastPixelRef.current = { x: clampedX, y: clampedY };
           strokeRef.current = [coords];
           setDrawnLatLngs([coords]);
         }
@@ -125,6 +149,12 @@ export function MobileGeofencePicker({
         const { locationX, locationY } = evt.nativeEvent;
         const clampedX = Math.max(0, Math.min(mapWidth, locationX));
         const clampedY = Math.max(0, Math.min(MAP_HEIGHT, locationY));
+        if (lastPixelRef.current) {
+          const dx = clampedX - lastPixelRef.current.x;
+          const dy = clampedY - lastPixelRef.current.y;
+          if (dx * dx + dy * dy < 36) return; // Ignore < 6px micro-jitter
+        }
+        lastPixelRef.current = { x: clampedX, y: clampedY };
         const coords = worldToLatLng(s.topLeftX + clampedX, s.topLeftY + clampedY, s.zoom);
         strokeRef.current = [...strokeRef.current, coords];
         setDrawnLatLngs([...strokeRef.current]);
@@ -133,16 +163,19 @@ export function MobileGeofencePicker({
         const s = stateRef.current;
         if (s.mode !== 'DRAW') return;
         s.onDrawStateChange?.(false);
+        lastPixelRef.current = null;
         const pts = strokeRef.current;
         if (pts.length >= 3) {
           const avgLat = pts.reduce((acc, p) => acc + p.lat, 0) / pts.length;
           const avgLng = pts.reduce((acc, p) => acc + p.lng, 0) / pts.length;
           const maxDist = Math.max(...pts.map((p) => haversineMeters(avgLat, avgLng, p.lat, p.lng)));
           const computedRadius = Math.max(15, Math.round(maxDist));
+          skipViewSyncRef.current = true;
           s.onChange(Number(avgLat.toFixed(6)), Number(avgLng.toFixed(6)), computedRadius);
         }
       },
       onPanResponderTerminate: () => {
+        lastPixelRef.current = null;
         stateRef.current.onDrawStateChange?.(false);
       },
     })
@@ -202,8 +235,12 @@ export function MobileGeofencePicker({
   }
 
   const metersPerPixel =
-    (156543.03392 * Math.cos((safeLat * Math.PI) / 180)) / Math.pow(2, zoom);
+    (156543.03392 * Math.cos((viewCenter.lat * Math.PI) / 180)) / Math.pow(2, zoom);
   const radiusPx = Math.max(10, Math.min(180, safeRadius / metersPerPixel));
+
+  const pinWorld = latLngToWorld(safeLat, safeLng, zoom);
+  const pinX = pinWorld.x - topLeftX;
+  const pinY = pinWorld.y - topLeftY;
 
   const svgPoints = drawnLatLngs
     .map((p) => {
@@ -239,10 +276,13 @@ export function MobileGeofencePicker({
               key={idx}
               style={styles.resultItem}
               onPress={() => {
+                const newLat = Number(parseFloat(r.lat).toFixed(6));
+                const newLng = Number(parseFloat(r.lon).toFixed(6));
                 setDrawnLatLngs([]);
+                setViewCenter({ lat: newLat, lng: newLng });
                 onChange(
-                  Number(parseFloat(r.lat).toFixed(6)),
-                  Number(parseFloat(r.lon).toFixed(6)),
+                  newLat,
+                  newLng,
                   safeRadius,
                   r.display_name,
                   r.display_name.split(',')[0].trim()
@@ -263,7 +303,10 @@ export function MobileGeofencePicker({
       <View style={styles.modeRow}>
         <TouchableOpacity
           style={[styles.modeBtn, mode === 'PIN' && styles.modeBtnActive]}
-          onPress={() => setMode('PIN')}
+          onPress={() => {
+            setMode('PIN');
+            onDrawStateChange?.(false);
+          }}
         >
           <MapPin size={13} color={mode === 'PIN' ? '#FFFFFF' : '#4338CA'} />
           <Text style={[styles.modeText, mode === 'PIN' && styles.modeTextActive]}>Pin & Circle</Text>
@@ -273,15 +316,18 @@ export function MobileGeofencePicker({
           onPress={() => setMode('DRAW')}
         >
           <Pencil size={13} color={mode === 'DRAW' ? '#FFFFFF' : '#047857'} />
-          <Text style={[styles.modeText, mode === 'DRAW' && styles.modeTextActive, mode !== 'DRAW' && { color: '#047857' }]}>
+          <Text
+            style={[
+              styles.modeText,
+              mode === 'DRAW' && styles.modeTextActive,
+              mode !== 'DRAW' && { color: '#047857' },
+            ]}
+          >
             Pen Draw Area
           </Text>
         </TouchableOpacity>
         {drawnLatLngs.length > 0 && (
-          <TouchableOpacity
-            style={styles.clearBtn}
-            onPress={() => setDrawnLatLngs([])}
-          >
+          <TouchableOpacity style={styles.clearBtn} onPress={() => setDrawnLatLngs([])}>
             <RotateCcw size={13} color="#BE123C" />
           </TouchableOpacity>
         )}
@@ -307,8 +353,8 @@ export function MobileGeofencePicker({
 
         <Svg width={mapWidth} height={MAP_HEIGHT} style={StyleSheet.absoluteFill} pointerEvents="none">
           <SvgCircle
-            cx={mapWidth / 2}
-            cy={MAP_HEIGHT / 2}
+            cx={pinX}
+            cy={pinY}
             r={radiusPx}
             fill="rgba(67, 56, 202, 0.18)"
             stroke="#4338CA"
@@ -322,22 +368,11 @@ export function MobileGeofencePicker({
               strokeWidth={2.5}
             />
           ) : drawnLatLngs.length >= 2 ? (
-            <SvgPolyline
-              points={svgPoints}
-              fill="none"
-              stroke="#10B981"
-              strokeWidth={2.5}
-            />
+            <SvgPolyline points={svgPoints} fill="none" stroke="#10B981" strokeWidth={2.5} />
           ) : null}
         </Svg>
 
-        <View
-          pointerEvents="none"
-          style={[
-            styles.pinBadge,
-            { left: mapWidth / 2 - 14, top: MAP_HEIGHT / 2 - 28 },
-          ]}
-        >
+        <View pointerEvents="none" style={[styles.pinBadge, { left: pinX - 14, top: pinY - 28 }]}>
           <MapPin size={22} color="#E11D48" />
         </View>
 
@@ -353,7 +388,7 @@ export function MobileGeofencePicker({
 
       <Text style={styles.hintText}>
         {mode === 'DRAW'
-          ? 'Drag your finger/pen on the map to draw the exact boundary.'
+          ? 'Drag your finger/pen on the map to draw a steady boundary.'
           : 'Tap anywhere on the map to drop pin, or choose radius below:'}
       </Text>
 

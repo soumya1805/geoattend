@@ -19,6 +19,7 @@ export const GeofenceMapPicker: React.FC<GeofenceMapPickerProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
+  const skipNextPanRef = useRef(false);
 
   const [mode, setMode] = useState<'PIN' | 'DRAW'>('PIN');
   const [polyPoints, setPolyPoints] = useState<Array<[number, number]>>([]);
@@ -60,18 +61,26 @@ export const GeofenceMapPicker: React.FC<GeofenceMapPickerProps> = ({
 
     let isDrawing = false;
     let strokePoints: Array<[number, number]> = [];
+    let lastPoint: L.Point | null = null;
 
     if (mode === 'DRAW') {
       map.dragging.disable();
+      map.scrollWheelZoom.disable();
+      map.doubleClickZoom.disable();
       map.getContainer().style.cursor = 'crosshair';
+      map.getContainer().style.touchAction = 'none';
     } else {
       map.dragging.enable();
+      map.scrollWheelZoom.enable();
+      map.doubleClickZoom.enable();
       map.getContainer().style.cursor = '';
+      map.getContainer().style.touchAction = '';
     }
 
     const handleClick = (e: L.LeafletMouseEvent) => {
       if (mode === 'PIN') {
         const { lat, lng } = e.latlng;
+        skipNextPanRef.current = true;
         onChange(Number(lat.toFixed(6)), Number(lng.toFixed(6)));
       }
     };
@@ -79,12 +88,15 @@ export const GeofenceMapPicker: React.FC<GeofenceMapPickerProps> = ({
     const handleMouseDown = (e: L.LeafletMouseEvent) => {
       if (mode !== 'DRAW') return;
       isDrawing = true;
+      lastPoint = e.containerPoint;
       strokePoints = [[e.latlng.lat, e.latlng.lng]];
       setPolyPoints(strokePoints);
     };
 
     const handleMouseMove = (e: L.LeafletMouseEvent) => {
       if (mode !== 'DRAW' || !isDrawing) return;
+      if (lastPoint && e.containerPoint.distanceTo(lastPoint) < 6) return;
+      lastPoint = e.containerPoint;
       const pt: [number, number] = [e.latlng.lat, e.latlng.lng];
       strokePoints = [...strokePoints, pt];
       setPolyPoints(strokePoints);
@@ -93,6 +105,7 @@ export const GeofenceMapPicker: React.FC<GeofenceMapPickerProps> = ({
     const handleMouseUp = () => {
       if (mode !== 'DRAW' || !isDrawing) return;
       isDrawing = false;
+      lastPoint = null;
       if (strokePoints.length >= 3) {
         const centerLat = strokePoints.reduce((acc, p) => acc + p[0], 0) / strokePoints.length;
         const centerLng = strokePoints.reduce((acc, p) => acc + p[1], 0) / strokePoints.length;
@@ -101,6 +114,7 @@ export const GeofenceMapPicker: React.FC<GeofenceMapPickerProps> = ({
           ...strokePoints.map((p) => center.distanceTo(L.latLng(p[0], p[1])))
         );
         const computedRadius = Math.max(15, Math.round(maxDist));
+        skipNextPanRef.current = true;
         onChange(Number(centerLat.toFixed(6)), Number(centerLng.toFixed(6)), computedRadius);
       }
     };
@@ -111,7 +125,10 @@ export const GeofenceMapPicker: React.FC<GeofenceMapPickerProps> = ({
     map.on('mouseup', handleMouseUp);
     return () => {
       map.dragging.enable();
+      map.scrollWheelZoom.enable();
+      map.doubleClickZoom.enable();
       map.getContainer().style.cursor = '';
+      map.getContainer().style.touchAction = '';
       map.off('click', handleClick);
       map.off('mousedown', handleMouseDown);
       map.off('mousemove', handleMouseMove);
@@ -167,8 +184,12 @@ export const GeofenceMapPicker: React.FC<GeofenceMapPickerProps> = ({
     }
   }, [latitude, longitude, radiusMeters, polyPoints]);
 
-  // Pan map when external search updates latitude/longitude
+  // Pan map only when external search updates latitude/longitude (not during map click/draw)
   useEffect(() => {
+    if (skipNextPanRef.current) {
+      skipNextPanRef.current = false;
+      return;
+    }
     if (mapRef.current && latitude !== null && longitude !== null && !isNaN(latitude) && !isNaN(longitude)) {
       mapRef.current.setView([latitude, longitude], Math.max(mapRef.current.getZoom(), 15));
     }
