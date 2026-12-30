@@ -56,25 +56,39 @@ export const LocationsView: React.FC<Props> = ({ locations, users, onReloadLocat
   const [placeResults, setPlaceResults] = useState<Array<{ display_name: string; lat: string; lon: string }>>([]);
   const [isSearchingPlace, setIsSearchingPlace] = useState(false);
 
-  const handleSearchPlace = async () => {
-    if (!placeQuery.trim()) return;
+  const handleSearchPlace = async (customQuery?: string) => {
+    const q = (customQuery ?? placeQuery).trim();
+    if (!q || q.length < 2) return;
     try {
       setIsSearchingPlace(true);
       setFormError(null);
       const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(placeQuery.trim())}`
+        `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(q)}`
       );
       const data = await res.json();
       setPlaceResults(Array.isArray(data) ? data : []);
-      if (!Array.isArray(data) || data.length === 0) {
+      if (!customQuery && (!Array.isArray(data) || data.length === 0)) {
         setFormError('No matching place found. Try adding city/area name.');
       }
     } catch {
-      setFormError('Place search failed. Check your internet connection.');
+      if (!customQuery) setFormError('Place search failed. Check your internet connection.');
     } finally {
       setIsSearchingPlace(false);
     }
   };
+
+  useEffect(() => {
+    if (!isAddOpen && !editingLocation) return;
+    const q = placeQuery.trim();
+    if (q.length < 3) {
+      setPlaceResults([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      handleSearchPlace(q);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [placeQuery, isAddOpen, editingLocation]);
 
   const handleUseCurrentLocation = () => {
     if (!navigator.geolocation) {
@@ -403,7 +417,7 @@ export const LocationsView: React.FC<Props> = ({ locations, users, onReloadLocat
                   />
                   <button
                     type="button"
-                    onClick={handleSearchPlace}
+                    onClick={() => handleSearchPlace()}
                     disabled={isSearchingPlace}
                     className="px-3 py-1.5 bg-sky-500 text-white text-xs font-bold rounded-lg"
                   >
@@ -485,32 +499,15 @@ export const LocationsView: React.FC<Props> = ({ locations, users, onReloadLocat
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Latitude</label>
-                  <input
-                    type="number"
-                    step="any"
-                    required
-                    value={latitude}
-                    onChange={(e) => setLatitude(e.target.value)}
-                    placeholder="28.6139"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
-                  />
+              {latitude && longitude ? (
+                <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  Location Pin Set Automatically ({Number(latitude).toFixed(4)}, {Number(longitude).toFixed(4)})
                 </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Longitude</label>
-                  <input
-                    type="number"
-                    step="any"
-                    required
-                    value={longitude}
-                    onChange={(e) => setLongitude(e.target.value)}
-                    placeholder="77.2090"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
-                  />
+              ) : (
+                <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                  Search a place above or click/draw on the map to set the geofence location.
                 </div>
-              </div>
+              )}
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-400 mb-1">Address (optional)</label>

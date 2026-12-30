@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,12 +8,12 @@ import {
   Image,
   Dimensions,
   ActivityIndicator,
-  Pressable,
+  PanResponder,
 } from 'react-native';
-import Svg, { Circle as SvgCircle } from 'react-native-svg';
-import { Search, Plus, Minus, MapPin } from 'lucide-react-native';
+import Svg, { Circle as SvgCircle, Polygon as SvgPolygon, Polyline as SvgPolyline } from 'react-native-svg';
+import { Search, Plus, Minus, MapPin, Pencil, RotateCcw } from 'lucide-react-native';
 
-const MAP_HEIGHT = 210;
+const MAP_HEIGHT = 220;
 const TILE_SIZE = 256;
 
 function latLngToWorld(lat: number, lng: number, zoom: number) {
@@ -34,27 +34,152 @@ function worldToLatLng(worldX: number, worldY: number, zoom: number) {
   return { lat, lng };
 }
 
+function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 interface Props {
   latitude: number;
   longitude: number;
   radiusMeters: number;
+  onDrawStateChange?: (isDrawing: boolean) => void;
   onChange: (lat: number, lng: number, radius?: number, address?: string, placeName?: string) => void;
 }
 
-export function MobileGeofencePicker({ latitude, longitude, radiusMeters, onChange }: Props) {
+export function MobileGeofencePicker({
+  latitude,
+  longitude,
+  radiusMeters,
+  onDrawStateChange,
+  onChange,
+}: Props) {
+  const [mode, setMode] = useState<'PIN' | 'DRAW'>('PIN');
   const [zoom, setZoom] = useState(16);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<Array<{ display_name: string; lat: string; lon: string }>>([]);
+  const [drawnLatLngs, setDrawnLatLngs] = useState<Array<{ lat: number; lng: number }>>([]);
 
-  const safeLat = isNaN(latitude) ? 26.49 : latitude;
-  const safeLng = isNaN(longitude) ? 77.99 : longitude;
-  const safeRadius = isNaN(radiusMeters) || radiusMeters < 10 ? 100 : radiusMeters;
+  const safeLat = isNaN(latitude) ? 26.4912 : latitude;
+  const safeLng = isNaN(longitude) ? 77.9912 : longitude;
+  const safeRadius = isNaN(radiusMeters) || radiusMeters < 15 ? 100 : radiusMeters;
 
   const mapWidth = Dimensions.get('window').width - 72;
   const centerWorld = latLngToWorld(safeLat, safeLng, zoom);
   const topLeftX = centerWorld.x - mapWidth / 2;
   const topLeftY = centerWorld.y - MAP_HEIGHT / 2;
+
+  const stateRef = useRef({
+    mode,
+    zoom,
+    topLeftX,
+    topLeftY,
+    safeLat,
+    safeLng,
+    safeRadius,
+    onChange,
+    onDrawStateChange,
+  });
+  stateRef.current = {
+    mode,
+    zoom,
+    topLeftX,
+    topLeftY,
+    safeLat,
+    safeLng,
+    safeRadius,
+    onChange,
+    onDrawStateChange,
+  };
+
+  const strokeRef = useRef<Array<{ lat: number; lng: number }>>([]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => stateRef.current.mode === 'DRAW',
+      onPanResponderGrant: (evt) => {
+        const { locationX, locationY } = evt.nativeEvent;
+        const s = stateRef.current;
+        const coords = worldToLatLng(s.topLeftX + locationX, s.topLeftY + locationY, s.zoom);
+        if (s.mode === 'PIN') {
+          s.onChange(Number(coords.lat.toFixed(6)), Number(coords.lng.toFixed(6)), s.safeRadius);
+        } else {
+          s.onDrawStateChange?.(true);
+          strokeRef.current = [coords];
+          setDrawnLatLngs([coords]);
+        }
+      },
+      onPanResponderMove: (evt) => {
+        const s = stateRef.current;
+        if (s.mode !== 'DRAW') return;
+        const { locationX, locationY } = evt.nativeEvent;
+        const clampedX = Math.max(0, Math.min(mapWidth, locationX));
+        const clampedY = Math.max(0, Math.min(MAP_HEIGHT, locationY));
+        const coords = worldToLatLng(s.topLeftX + clampedX, s.topLeftY + clampedY, s.zoom);
+        strokeRef.current = [...strokeRef.current, coords];
+        setDrawnLatLngs([...strokeRef.current]);
+      },
+      onPanResponderRelease: () => {
+        const s = stateRef.current;
+        if (s.mode !== 'DRAW') return;
+        s.onDrawStateChange?.(false);
+        const pts = strokeRef.current;
+        if (pts.length >= 3) {
+          const avgLat = pts.reduce((acc, p) => acc + p.lat, 0) / pts.length;
+          const avgLng = pts.reduce((acc, p) => acc + p.lng, 0) / pts.length;
+          const maxDist = Math.max(...pts.map((p) => haversineMeters(avgLat, avgLng, p.lat, p.lng)));
+          const computedRadius = Math.max(15, Math.round(maxDist));
+          s.onChange(Number(avgLat.toFixed(6)), Number(avgLng.toFixed(6)), computedRadius);
+        }
+      },
+      onPanResponderTerminate: () => {
+        stateRef.current.onDrawStateChange?.(false);
+      },
+    })
+  ).current;
+
+  const runSearch = async (qStr: string) => {
+    const q = qStr.trim();
+    if (q.length < 3) {
+      setResults([]);
+      return;
+    }
+    try {
+      setSearching(true);
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=4&q=${encodeURIComponent(q)}`,
+        { headers: { 'User-Agent': 'GeoAttendMobile/2.0' } }
+      );
+      const data = await res.json();
+      setResults(Array.isArray(data) ? data : []);
+    } catch {
+      setResults([]);
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 3) {
+      setResults([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      runSearch(q);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   const minTileX = Math.floor(topLeftX / TILE_SIZE);
   const maxTileX = Math.floor((topLeftX + mapWidth) / TILE_SIZE);
@@ -80,43 +205,25 @@ export function MobileGeofencePicker({ latitude, longitude, radiusMeters, onChan
     (156543.03392 * Math.cos((safeLat * Math.PI) / 180)) / Math.pow(2, zoom);
   const radiusPx = Math.max(10, Math.min(180, safeRadius / metersPerPixel));
 
-  const handleSearch = async () => {
-    if (!query.trim()) return;
-    try {
-      setSearching(true);
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=4&q=${encodeURIComponent(query.trim())}`,
-        { headers: { 'User-Agent': 'GeoAttendMobile/2.0' } }
-      );
-      const data = await res.json();
-      setResults(Array.isArray(data) ? data : []);
-    } catch {
-      setResults([]);
-    } finally {
-      setSearching(false);
-    }
-  };
-
-  const handleMapTap = (e: any) => {
-    const { locationX, locationY } = e.nativeEvent;
-    const tappedWorldX = topLeftX + locationX;
-    const tappedWorldY = topLeftY + locationY;
-    const coords = worldToLatLng(tappedWorldX, tappedWorldY, zoom);
-    onChange(Number(coords.lat.toFixed(6)), Number(coords.lng.toFixed(6)), safeRadius);
-  };
+  const svgPoints = drawnLatLngs
+    .map((p) => {
+      const w = latLngToWorld(p.lat, p.lng, zoom);
+      return `${(w.x - topLeftX).toFixed(1)},${(w.y - topLeftY).toFixed(1)}`;
+    })
+    .join(' ');
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.label}>Search Place or Tap Map to Drop Pin & Draw Geofence</Text>
+      <Text style={styles.label}>Search Location (Auto-fills GPS) & Draw Geofence</Text>
       <View style={styles.searchRow}>
         <TextInput
           style={styles.searchInput}
-          placeholder="Search office, city, area..."
+          placeholder="Type office, area, or city name..."
           value={query}
           onChangeText={setQuery}
-          onSubmitEditing={handleSearch}
+          onSubmitEditing={() => runSearch(query)}
         />
-        <TouchableOpacity style={styles.searchBtn} onPress={handleSearch} disabled={searching}>
+        <TouchableOpacity style={styles.searchBtn} onPress={() => runSearch(query)} disabled={searching}>
           {searching ? (
             <ActivityIndicator size="small" color="#FFFFFF" />
           ) : (
@@ -132,6 +239,7 @@ export function MobileGeofencePicker({ latitude, longitude, radiusMeters, onChan
               key={idx}
               style={styles.resultItem}
               onPress={() => {
+                setDrawnLatLngs([]);
                 onChange(
                   Number(parseFloat(r.lat).toFixed(6)),
                   Number(parseFloat(r.lon).toFixed(6)),
@@ -139,6 +247,7 @@ export function MobileGeofencePicker({ latitude, longitude, radiusMeters, onChan
                   r.display_name,
                   r.display_name.split(',')[0].trim()
                 );
+                setQuery(r.display_name.split(',')[0].trim());
                 setResults([]);
               }}
             >
@@ -150,7 +259,35 @@ export function MobileGeofencePicker({ latitude, longitude, radiusMeters, onChan
         </View>
       )}
 
-      <Pressable style={[styles.mapBox, { width: mapWidth, height: MAP_HEIGHT }]} onPress={handleMapTap}>
+      {/* Mode Switcher: Pin/Circle vs Freehand Pen Draw */}
+      <View style={styles.modeRow}>
+        <TouchableOpacity
+          style={[styles.modeBtn, mode === 'PIN' && styles.modeBtnActive]}
+          onPress={() => setMode('PIN')}
+        >
+          <MapPin size={13} color={mode === 'PIN' ? '#FFFFFF' : '#4338CA'} />
+          <Text style={[styles.modeText, mode === 'PIN' && styles.modeTextActive]}>Pin & Circle</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.modeBtn, mode === 'DRAW' && styles.modeBtnDrawActive]}
+          onPress={() => setMode('DRAW')}
+        >
+          <Pencil size={13} color={mode === 'DRAW' ? '#FFFFFF' : '#047857'} />
+          <Text style={[styles.modeText, mode === 'DRAW' && styles.modeTextActive, mode !== 'DRAW' && { color: '#047857' }]}>
+            Pen Draw Area
+          </Text>
+        </TouchableOpacity>
+        {drawnLatLngs.length > 0 && (
+          <TouchableOpacity
+            style={styles.clearBtn}
+            onPress={() => setDrawnLatLngs([])}
+          >
+            <RotateCcw size={13} color="#BE123C" />
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <View style={[styles.mapBox, { width: mapWidth, height: MAP_HEIGHT }]} {...panResponder.panHandlers}>
         {tiles.map((t, idx) => (
           <Image
             key={`${zoom}-${t.x}-${t.y}-${idx}`}
@@ -173,10 +310,25 @@ export function MobileGeofencePicker({ latitude, longitude, radiusMeters, onChan
             cx={mapWidth / 2}
             cy={MAP_HEIGHT / 2}
             r={radiusPx}
-            fill="rgba(67, 56, 202, 0.22)"
+            fill="rgba(67, 56, 202, 0.18)"
             stroke="#4338CA"
-            strokeWidth={2.5}
+            strokeWidth={2}
           />
+          {drawnLatLngs.length >= 3 ? (
+            <SvgPolygon
+              points={svgPoints}
+              fill="rgba(16, 185, 129, 0.28)"
+              stroke="#10B981"
+              strokeWidth={2.5}
+            />
+          ) : drawnLatLngs.length >= 2 ? (
+            <SvgPolyline
+              points={svgPoints}
+              fill="none"
+              stroke="#10B981"
+              strokeWidth={2.5}
+            />
+          ) : null}
         </Svg>
 
         <View
@@ -197,7 +349,13 @@ export function MobileGeofencePicker({ latitude, longitude, radiusMeters, onChan
             <Minus size={14} color="#14123A" />
           </TouchableOpacity>
         </View>
-      </Pressable>
+      </View>
+
+      <Text style={styles.hintText}>
+        {mode === 'DRAW'
+          ? 'Drag your finger/pen on the map to draw the exact boundary.'
+          : 'Tap anywhere on the map to drop pin, or choose radius below:'}
+      </Text>
 
       <View style={styles.presetRow}>
         {[50, 100, 200, 500, 1000].map((r) => (
@@ -250,6 +408,27 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F1F5F9',
   },
   resultText: { fontSize: 11, color: '#14123A' },
+  modeRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  modeBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#EEF2FF',
+  },
+  modeBtnActive: { backgroundColor: '#4338CA' },
+  modeBtnDrawActive: { backgroundColor: '#047857' },
+  modeText: { fontSize: 11, fontWeight: '800', color: '#4338CA' },
+  modeTextActive: { color: '#FFFFFF' },
+  clearBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#FFF1F2',
+  },
   mapBox: {
     borderRadius: 14,
     overflow: 'hidden',
@@ -270,6 +449,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#CBD5E1',
   },
+  hintText: { fontSize: 11, color: '#64748B', fontWeight: '600', textAlign: 'center' },
   presetRow: { flexDirection: 'row', gap: 6, justifyContent: 'space-between' },
   presetBtn: {
     flex: 1,

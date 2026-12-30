@@ -67,6 +67,7 @@ export default function AdminManageScreen() {
   const [locRadius, setLocRadius] = useState('150');
   const [locType, setLocType] = useState<'OFFICE' | 'FIELD' | 'REMOTE'>('OFFICE');
   const [locActive, setLocActive] = useState(true);
+  const [isDrawingMap, setIsDrawingMap] = useState(false);
 
   // Employee Add / Edit Modal State
   const [showUserModal, setShowUserModal] = useState(false);
@@ -531,11 +532,12 @@ export default function AdminManageScreen() {
                 <X size={20} color="#14123A" />
               </TouchableOpacity>
             </View>
-            <ScrollView contentContainerStyle={{ gap: 10, paddingBottom: 12 }}>
+            <ScrollView scrollEnabled={!isDrawingMap} contentContainerStyle={{ gap: 10, paddingBottom: 12 }}>
               <MobileGeofencePicker
                 latitude={parseFloat(locLat)}
                 longitude={parseFloat(locLng)}
                 radiusMeters={parseFloat(locRadius)}
+                onDrawStateChange={setIsDrawingMap}
                 onChange={(lat, lng, radius, addr, place) => {
                   setLocLat(String(lat));
                   setLocLng(String(lng));
@@ -562,23 +564,6 @@ export default function AdminManageScreen() {
                     <Text style={[styles.typeChipText, locType === t && styles.typeChipTextActive]}>{t}</Text>
                   </TouchableOpacity>
                 ))}
-              </View>
-
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  placeholder="Latitude"
-                  keyboardType="numeric"
-                  value={locLat}
-                  onChangeText={setLocLat}
-                />
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  placeholder="Longitude"
-                  keyboardType="numeric"
-                  value={locLng}
-                  onChangeText={setLocLng}
-                />
               </View>
 
               <TextInput

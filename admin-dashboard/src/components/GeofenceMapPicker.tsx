@@ -53,23 +53,69 @@ export const GeofenceMapPicker: React.FC<GeofenceMapPickerProps> = ({
     };
   }, []);
 
-  // Handle map clicks for Pin-Drop or Draw-Area
+  // Handle map clicks & freehand pen drag for Pin-Drop or Draw-Area
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
+    let isDrawing = false;
+    let strokePoints: Array<[number, number]> = [];
+
+    if (mode === 'DRAW') {
+      map.dragging.disable();
+      map.getContainer().style.cursor = 'crosshair';
+    } else {
+      map.dragging.enable();
+      map.getContainer().style.cursor = '';
+    }
+
     const handleClick = (e: L.LeafletMouseEvent) => {
-      const { lat, lng } = e.latlng;
       if (mode === 'PIN') {
+        const { lat, lng } = e.latlng;
         onChange(Number(lat.toFixed(6)), Number(lng.toFixed(6)));
-      } else {
-        setPolyPoints((prev) => [...prev, [lat, lng]]);
+      }
+    };
+
+    const handleMouseDown = (e: L.LeafletMouseEvent) => {
+      if (mode !== 'DRAW') return;
+      isDrawing = true;
+      strokePoints = [[e.latlng.lat, e.latlng.lng]];
+      setPolyPoints(strokePoints);
+    };
+
+    const handleMouseMove = (e: L.LeafletMouseEvent) => {
+      if (mode !== 'DRAW' || !isDrawing) return;
+      const pt: [number, number] = [e.latlng.lat, e.latlng.lng];
+      strokePoints = [...strokePoints, pt];
+      setPolyPoints(strokePoints);
+    };
+
+    const handleMouseUp = () => {
+      if (mode !== 'DRAW' || !isDrawing) return;
+      isDrawing = false;
+      if (strokePoints.length >= 3) {
+        const centerLat = strokePoints.reduce((acc, p) => acc + p[0], 0) / strokePoints.length;
+        const centerLng = strokePoints.reduce((acc, p) => acc + p[1], 0) / strokePoints.length;
+        const center = L.latLng(centerLat, centerLng);
+        const maxDist = Math.max(
+          ...strokePoints.map((p) => center.distanceTo(L.latLng(p[0], p[1])))
+        );
+        const computedRadius = Math.max(15, Math.round(maxDist));
+        onChange(Number(centerLat.toFixed(6)), Number(centerLng.toFixed(6)), computedRadius);
       }
     };
 
     map.on('click', handleClick);
+    map.on('mousedown', handleMouseDown);
+    map.on('mousemove', handleMouseMove);
+    map.on('mouseup', handleMouseUp);
     return () => {
+      map.dragging.enable();
+      map.getContainer().style.cursor = '';
       map.off('click', handleClick);
+      map.off('mousedown', handleMouseDown);
+      map.off('mousemove', handleMouseMove);
+      map.off('mouseup', handleMouseUp);
     };
   }, [mode, onChange]);
 
@@ -145,8 +191,8 @@ export const GeofenceMapPicker: React.FC<GeofenceMapPickerProps> = ({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold text-slate-400">
-          Interactive Map ({mode === 'PIN' ? 'Click map to drop pin' : 'Click 3+ points to draw area'})
+        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          Interactive Map ({mode === 'PIN' ? 'Click map to drop pin' : 'Drag pen on map to draw geofence area'})
         </span>
         <div className="flex items-center gap-1.5">
           <button
