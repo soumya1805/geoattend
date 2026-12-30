@@ -1,638 +1,277 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  TextInput,
-  ActivityIndicator,
-  Alert,
   RefreshControl,
+  ActivityIndicator,
+  Modal,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
-  ShieldCheck,
-  AlertTriangle,
-  MapPin,
+  Bell,
+  Users,
   CheckCircle2,
   XCircle,
-  Plus,
-  Users,
-  Briefcase,
-  LogOut,
-  BarChart3,
   Clock,
-  Navigation,
-  CalendarOff,
-  FileSearch,
-  LayoutDashboard,
+  ShieldCheck,
+  MapPin,
+  X,
+  ArrowRight,
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
-import { authService } from '../../src/services/auth';
-import {
-  adminMobileService,
-  AdminSummaryReport,
-  AnalyticsSummary,
-  AuditLogItem,
-  LiveEmployeePos,
-} from '../../src/services/admin';
-import { AttendanceRecord, Checkin, FieldVisit, LeaveRequest, Location, NotificationItem, User } from '../../src/types';
-import { formatLocalDateTime, formatLocalTime } from '../../src/utils/date';
+import { adminMobileService, AdminSummaryReport } from '../../src/services/admin';
+import { apiRequest } from '../../src/services/api';
+import { Checkin, NotificationItem } from '../../src/types';
+import { formatLocalTime } from '../../src/utils/date';
 
-type ModuleKey =
-  | 'overview'
-  | 'livemap'
-  | 'attendance'
-  | 'fieldvisits'
-  | 'analytics'
-  | 'locations'
-  | 'users'
-  | 'leaves'
-  | 'audit';
-
-export default function SuperAdminPortalScreen() {
+export default function AdminOverviewScreen() {
+  const { user } = useAuth();
   const router = useRouter();
-  const { user, logout } = useAuth();
-  const [activeModule, setActiveModule] = useState<ModuleKey>('overview');
+  const [summary, setSummary] = useState<AdminSummaryReport | null>(null);
+  const [recentCheckins, setRecentCheckins] = useState<Checkin[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [showAlertsModal, setShowAlertsModal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const [summary, setSummary] = useState<AdminSummaryReport | null>(null);
-  const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
-  const [livePositions, setLivePositions] = useState<LiveEmployeePos[]>([]);
-  const [checkins, setCheckins] = useState<Checkin[]>([]);
-  const [checkinFilter, setCheckinFilter] = useState<'ALL' | 'PENDING_REVIEW' | 'VERIFIED' | 'REJECTED'>('ALL');
-  const [records, setRecords] = useState<AttendanceRecord[]>([]);
-  const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
-  const [locations, setLocations] = useState<Location[]>([]);
-  const [users, setUsers] = useState<User[]>([]);
-  const [visits, setVisits] = useState<FieldVisit[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-
-  const seenAlertIdsRef = useRef<Set<number>>(new Set());
-
-  // Forms
-  const [siteSearch, setSiteSearch] = useState('');
-  const [siteName, setSiteName] = useState('');
-  const [siteRadius, setSiteRadius] = useState('150');
-  const [assignSiteId, setAssignSiteId] = useState<number | null>(null);
-  const [assignUserId, setAssignUserId] = useState<number | null>(null);
-  const [assignDate, setAssignDate] = useState(new Date().toISOString().split('T')[0]);
-  const [assignEndDate, setAssignEndDate] = useState('');
-
-  const [visitTitle, setVisitTitle] = useState('');
-  const [visitClient, setVisitClient] = useState('');
-  const [visitPlace, setVisitPlace] = useState('');
-  const [visitDate, setVisitDate] = useState(new Date().toISOString().split('T')[0]);
-
-  const [empName, setEmpName] = useState('');
-  const [empEmail, setEmpEmail] = useState('');
-  const [empPassword, setEmpPassword] = useState('');
-
-  const loadAll = useCallback(async () => {
-    if (user?.role !== 'ADMIN') return;
+  const loadData = useCallback(async () => {
     try {
-      const [rep, ana, live, chk, rec, lvs, locs, usrs, vis, aud, notifs] = await Promise.all([
+      const [sum, chk, notifData] = await Promise.all([
         adminMobileService.getSummary(),
-        adminMobileService.getAnalytics(14).catch(() => null),
-        adminMobileService.getLivePositions().catch(() => [] as LiveEmployeePos[]),
-        adminMobileService.getCheckins(checkinFilter).catch(() => ({ items: [], total: 0 })),
-        adminMobileService.getRecords().catch(() => [] as AttendanceRecord[]),
-        adminMobileService.getAllLeaves().catch(() => [] as LeaveRequest[]),
-        adminMobileService.getLocations().catch(() => [] as Location[]),
-        adminMobileService.getUsers().catch(() => [] as User[]),
-        adminMobileService.getFieldVisits().catch(() => [] as FieldVisit[]),
-        adminMobileService.getAuditLogs().catch(() => [] as AuditLogItem[]),
-        authService.getNotifications().catch(() => [] as NotificationItem[]),
+        adminMobileService.getCheckins(),
+        apiRequest<NotificationItem[]>('/notifications'),
       ]);
-      setSummary(rep);
-      setAnalytics(ana);
-      setLivePositions(live);
-      setCheckins(chk.items || []);
-      setRecords(rec);
-      setLeaves(lvs);
-      setLocations(locs);
-      setUsers(usrs);
-      setVisits(vis);
-      setAuditLogs(aud);
-      setNotifications(notifs);
-
-      const exitNotifs = notifs.filter((n) => !n.is_read && n.category === 'GEOFENCE' && n.title.includes('EXIT'));
-      for (const n of exitNotifs) {
-        if (!seenAlertIdsRef.current.has(n.id)) {
-          seenAlertIdsRef.current.add(n.id);
-          Alert.alert(n.title, n.message);
-          break;
-        }
-      }
-    } catch (err: any) {
-      Alert.alert('Admin Sync Error', err?.message || 'Could not load admin data.');
+      setSummary(sum);
+      setRecentCheckins((chk.items || []).slice(0, 8));
+      setNotifications(notifData || []);
+    } catch (e: any) {
+      Alert.alert('Sync Error', e?.message || 'Could not load overview data');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.role, checkinFilter]);
+  }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadAll();
-      const id = setInterval(loadAll, 20000);
-      return () => clearInterval(id);
-    }, [loadAll])
-  );
+  useEffect(() => {
+    loadData();
+    const timer = setInterval(loadData, 20000);
+    return () => clearInterval(timer);
+  }, [loadData]);
 
-  const handleSignOut = async () => {
-    await logout();
-    router.replace('/(auth)/login');
+  const handleQuickAction = async (id: number, decision: 'VERIFIED' | 'REJECTED') => {
+    try {
+      await adminMobileService.reviewCheckin(id, decision);
+      await loadData();
+    } catch (e: any) {
+      Alert.alert('Error', e?.message || 'Failed to update check-in');
+    }
   };
 
-  const resolvePlace = async (query: string) => {
-    const saved = locations.find((l) => l.name.toLowerCase().includes(query.trim().toLowerCase()));
-    if (saved) return { lat: saved.latitude, lon: saved.longitude, address: saved.address || saved.name };
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&countrycodes=in&limit=1&q=${encodeURIComponent(query.trim())}`
-    );
-    const data = await res.json();
-    if (!Array.isArray(data) || data.length === 0) throw new Error('Location not found. Try a clearer name.');
-    return { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon), address: data[0].display_name as string };
-  };
-
-  const modules: Array<{ key: ModuleKey; label: string; Icon: any }> = [
-    { key: 'overview', label: 'Overview', Icon: LayoutDashboard },
-    { key: 'livemap', label: 'Live Map', Icon: Navigation },
-    { key: 'attendance', label: 'Attendance', Icon: Clock },
-    { key: 'fieldvisits', label: 'Field Visits', Icon: Briefcase },
-    { key: 'analytics', label: 'Analytics', Icon: BarChart3 },
-    { key: 'locations', label: 'Locations', Icon: MapPin },
-    { key: 'users', label: 'Employees', Icon: Users },
-    { key: 'leaves', label: 'Leaves', Icon: CalendarOff },
-    { key: 'audit', label: 'Audit Logs', Icon: FileSearch },
-  ];
-
-  const outsideEmployees = livePositions.filter((p) => !p.inside_location_id || p.geofence_event === 'EXIT');
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
+  const pendingCount = (summary as any)?.pending_review ?? (summary as any)?.pending_reviews ?? recentCheckins.filter((c) => c.verification_status === 'PENDING_REVIEW').length;
+  const verifiedCount = (summary as any)?.verified_today ?? recentCheckins.filter((c) => c.verification_status === 'VERIFIED').length;
+  const rejectedCount = (summary as any)?.rejected_today ?? recentCheckins.filter((c) => c.verification_status === 'REJECTED').length;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      {/* Deep Navy Top Header matching Web Admin */}
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.topHeader}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={styles.logoBox}>
-            <ShieldCheck size={20} color="#34D399" />
-          </View>
-          <View>
-            <Text style={styles.headerTitle}>GeoAttend Super Admin</Text>
-            <Text style={styles.headerSub}>{user?.email}</Text>
-          </View>
+        <View>
+          <Text style={styles.headerTitle}>GeoAttend Admin</Text>
+          <Text style={styles.headerSub}>Welcome, {user?.name || 'Super Admin'}</Text>
         </View>
-        <TouchableOpacity style={styles.logoutPill} onPress={handleSignOut}>
-          <LogOut size={16} color="#FCA5A5" />
-          <Text style={styles.logoutPillText}>Sign Out</Text>
+        <TouchableOpacity style={styles.bellBtn} onPress={() => setShowAlertsModal(true)}>
+          <Bell size={20} color="#14123A" />
+          {unreadCount > 0 && (
+            <View style={styles.badgeDot}>
+              <Text style={styles.badgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
+            </View>
+          )}
         </TouchableOpacity>
       </View>
 
-      {/* Horizontal Module Bar (all 9 web pages) */}
-      <View style={styles.moduleBar}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, gap: 8 }}>
-          {modules.map(({ key, label, Icon }) => {
-            const active = activeModule === key;
-            return (
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color="#4338CA" />
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.container}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                loadData();
+              }}
+              tintColor="#4338CA"
+            />
+          }
+        >
+          <LinearGradient colors={['#14123A', '#4338CA']} style={styles.heroCard}>
+            <Text style={styles.heroLabel}>TODAY'S WORKFORCE SNAPSHOT</Text>
+            <Text style={styles.heroTitle}>
+              {summary?.present_today ?? 0} / {summary?.total_employees ?? 0} Checked In
+            </Text>
+            <Text style={styles.heroSub}>
+              {pendingCount} pending review · {summary?.late_today ?? 0} late ·{' '}
+              {summary?.on_leave_today ?? 0} on leave
+            </Text>
+            <View style={styles.heroActions}>
               <TouchableOpacity
-                key={key}
-                style={[styles.modPill, active && styles.modPillActive]}
-                onPress={() => setActiveModule(key)}
+                style={styles.heroPrimaryBtn}
+                onPress={() => router.push('/(admin)/attendance' as any)}
               >
-                <Icon size={14} color={active ? '#FFFFFF' : '#4338CA'} />
-                <Text style={[styles.modPillText, active && { color: '#FFFFFF' }]}>{label}</Text>
+                <Text style={styles.heroPrimaryText}>Review Attendance</Text>
               </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
+              <TouchableOpacity
+                style={styles.heroSecondaryBtn}
+                onPress={() => router.push('/(admin)/livemap' as any)}
+              >
+                <MapPin size={14} color="#FFFFFF" />
+                <Text style={styles.heroSecondaryText}>Live Map</Text>
+              </TouchableOpacity>
+            </View>
+          </LinearGradient>
 
-      <ScrollView
-        contentContainerStyle={styles.container}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              loadAll();
-            }}
-            tintColor="#4338CA"
-          />
-        }
-      >
-        {loading ? (
-          <ActivityIndicator color="#4338CA" size="large" style={{ marginVertical: 40 }} />
-        ) : (
-          <>
-            {outsideEmployees.length > 0 && (
-              <View style={styles.alertBanner}>
-                <AlertTriangle size={18} color="#DC2626" />
-                <Text style={styles.alertText}>
-                  Out of Geofence Alert: {outsideEmployees.map((e) => e.user_name).join(', ')}
-                </Text>
+          <View style={styles.statsGrid}>
+            <View style={styles.statCard}>
+              <View style={[styles.statIcon, { backgroundColor: '#EEF2FF' }]}>
+                <Users size={18} color="#4338CA" />
               </View>
-            )}
+              <Text style={styles.statVal}>{summary?.total_employees ?? 0}</Text>
+              <Text style={styles.statLbl}>Employees</Text>
+            </View>
 
-            {activeModule === 'overview' && (
-              <>
-                <View style={styles.heroCard}>
-                  <Text style={styles.heroTitle}>
-                    {summary?.present_today ?? 0} of {summary?.total_employees ?? users.length} on site or working
-                  </Text>
-                  <Text style={styles.heroSub}>
-                    {summary?.pending_review_checkins ?? 0} check-ins waiting for review
-                  </Text>
+            <View style={styles.statCard}>
+              <View style={[styles.statIcon, { backgroundColor: '#ECFDF5' }]}>
+                <CheckCircle2 size={18} color="#10B981" />
+              </View>
+              <Text style={styles.statVal}>{verifiedCount}</Text>
+              <Text style={styles.statLbl}>Verified</Text>
+            </View>
+
+            <View style={styles.statCard}>
+              <View style={[styles.statIcon, { backgroundColor: '#FFFBEB' }]}>
+                <Clock size={18} color="#F59E0B" />
+              </View>
+              <Text style={styles.statVal}>{pendingCount}</Text>
+              <Text style={styles.statLbl}>Pending</Text>
+            </View>
+
+            <View style={styles.statCard}>
+              <View style={[styles.statIcon, { backgroundColor: '#FFF1F2' }]}>
+                <XCircle size={18} color="#F43F5E" />
+              </View>
+              <Text style={styles.statVal}>{rejectedCount}</Text>
+              <Text style={styles.statLbl}>Rejected</Text>
+            </View>
+          </View>
+
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Recent Check-Ins</Text>
+            <TouchableOpacity
+              style={styles.seeAllBtn}
+              onPress={() => router.push('/(admin)/attendance' as any)}
+            >
+              <Text style={styles.seeAllText}>See All</Text>
+              <ArrowRight size={14} color="#4338CA" />
+            </TouchableOpacity>
+          </View>
+
+          {recentCheckins.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyText}>No check-ins recorded today.</Text>
+            </View>
+          ) : (
+            recentCheckins.map((c) => (
+              <View key={c.id} style={styles.listCard}>
+                <View style={styles.listRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.empName}>{(c as any).user_name || `User #${c.user_id}`}</Text>
+                    <Text style={styles.empMeta}>
+                      {c.location_name || 'Assigned Site'} · {c.attendance_mode} ·{' '}
+                      {formatLocalTime(c.captured_at)}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.statusPill,
+                      c.verification_status === 'VERIFIED'
+                        ? styles.pillGreen
+                        : c.verification_status === 'REJECTED'
+                        ? styles.pillRed
+                        : styles.pillAmber,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.statusText,
+                        c.verification_status === 'VERIFIED'
+                          ? { color: '#047857' }
+                          : c.verification_status === 'REJECTED'
+                          ? { color: '#BE123C' }
+                          : { color: '#B45309' },
+                      ]}
+                    >
+                      {c.verification_status.replace('_', ' ')}
+                    </Text>
+                  </View>
                 </View>
 
-                <View style={styles.kpiGrid}>
-                  <View style={styles.kpiCard}>
-                    <Text style={styles.kpiVal}>{summary?.total_employees ?? 0}</Text>
-                    <Text style={styles.kpiLbl}>Total Staff</Text>
+                {c.verification_status === 'PENDING_REVIEW' && (
+                  <View style={styles.actionRow}>
+                    <TouchableOpacity
+                      style={[styles.actionBtn, styles.approveBtn]}
+                      onPress={() => handleQuickAction(c.id, 'VERIFIED')}
+                    >
+                      <ShieldCheck size={14} color="#047857" />
+                      <Text style={styles.approveText}>Approve</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.actionBtn, styles.rejectBtn]}
+                      onPress={() => handleQuickAction(c.id, 'REJECTED')}
+                    >
+                      <XCircle size={14} color="#BE123C" />
+                      <Text style={styles.rejectText}>Reject</Text>
+                    </TouchableOpacity>
                   </View>
-                  <View style={styles.kpiCard}>
-                    <Text style={[styles.kpiVal, { color: '#059669' }]}>{summary?.present_today ?? 0}</Text>
-                    <Text style={styles.kpiLbl}>Present</Text>
-                  </View>
-                  <View style={styles.kpiCard}>
-                    <Text style={[styles.kpiVal, { color: '#D97706' }]}>{summary?.pending_review_checkins ?? 0}</Text>
-                    <Text style={styles.kpiLbl}>Pending</Text>
-                  </View>
-                  <View style={styles.kpiCard}>
-                    <Text style={[styles.kpiVal, { color: '#DC2626' }]}>{summary?.absent_today ?? 0}</Text>
-                    <Text style={styles.kpiLbl}>Absent</Text>
-                  </View>
-                </View>
-
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Live Geofence Notifications</Text>
-                  {notifications.filter((n) => n.category === 'GEOFENCE').slice(0, 6).map((n) => (
-                    <View key={n.id} style={styles.rowItem}>
-                      <Text style={styles.rowTitle}>{n.title}</Text>
-                      <Text style={styles.subText}>{n.message}</Text>
-                      <Text style={styles.timeText}>{formatLocalTime(n.created_at)}</Text>
-                    </View>
-                  ))}
-                  {notifications.filter((n) => n.category === 'GEOFENCE').length === 0 && (
-                    <Text style={styles.subText}>No geofence exit alerts recorded today.</Text>
-                  )}
-                </View>
-              </>
-            )}
-
-            {activeModule === 'livemap' && (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>Active Tracked Employees ({livePositions.length})</Text>
-                {livePositions.length === 0 ? (
-                  <Text style={styles.subText}>No live location pings yet.</Text>
-                ) : (
-                  livePositions.map((p) => {
-                    const inside = Boolean(p.inside_location_id);
-                    return (
-                      <View key={p.user_id} style={styles.rowItem}>
-                        <View style={styles.rowBetween}>
-                          <Text style={styles.rowTitle}>{p.user_name}</Text>
-                          <Text style={[styles.statusTag, { color: inside ? '#059669' : '#DC2626' }]}>
-                            {inside ? 'INSIDE' : 'OUTSIDE'}
-                          </Text>
-                        </View>
-                        <Text style={styles.subText}>
-                          {p.inside_location_name || `${p.latitude.toFixed(4)}, ${p.longitude.toFixed(4)}`} • ±{p.accuracy_meters.toFixed(0)}m
-                        </Text>
-                        <Text style={styles.timeText}>Updated {formatLocalTime(p.last_updated)}</Text>
-                      </View>
-                    );
-                  })
                 )}
               </View>
-            )}
+            ))
+          )}
+        </ScrollView>
+      )}
 
-            {activeModule === 'attendance' && (
-              <>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  <View style={styles.pillRow}>
-                    {(['ALL', 'PENDING_REVIEW', 'VERIFIED', 'REJECTED'] as const).map((st) => (
-                      <TouchableOpacity
-                        key={st}
-                        style={[styles.modPill, checkinFilter === st && styles.modPillActive]}
-                        onPress={() => setCheckinFilter(st)}
-                      >
-                        <Text style={[styles.modPillText, checkinFilter === st && { color: '#FFFFFF' }]}>
-                          {st.replace('_', ' ')}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
+      <Modal visible={showAlertsModal} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalBox}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Geofence & Admin Alerts</Text>
+              <TouchableOpacity onPress={() => setShowAlertsModal(false)}>
+                <X size={20} color="#14123A" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 400 }}>
+              {notifications.length === 0 ? (
+                <Text style={styles.emptyText}>No alerts yet.</Text>
+              ) : (
+                notifications.map((n, idx) => (
+                  <View key={n.id || idx} style={styles.alertItem}>
+                    <Text style={styles.alertTitle}>{n.title}</Text>
+                    <Text style={styles.alertMsg}>{n.message}</Text>
                   </View>
-                </ScrollView>
-
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Attendance Submissions ({checkins.length})</Text>
-                  {checkins.map((c) => (
-                    <View key={c.id} style={styles.rowItem}>
-                      <View style={styles.rowBetween}>
-                        <Text style={styles.rowTitle}>{(c as any).user_name || `User #${c.user_id}`}</Text>
-                        <Text style={styles.statusTag}>{c.verification_status}</Text>
-                      </View>
-                      <Text style={styles.subText}>
-                        {(c as any).location_name || `Site #${c.location_id}`} • {c.attendance_mode} • {formatLocalDateTime(c.captured_at)}
-                      </Text>
-                      {c.verification_status === 'PENDING_REVIEW' && (
-                        <View style={styles.actionRow}>
-                          <TouchableOpacity
-                            style={styles.approveBtn}
-                            onPress={async () => {
-                              await adminMobileService.reviewCheckin(c.id, 'VERIFIED', 'Approved via Super Admin App');
-                              loadAll();
-                            }}
-                          >
-                            <CheckCircle2 size={14} color="#059669" />
-                            <Text style={styles.approveText}>Approve</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={styles.rejectBtn}
-                            onPress={async () => {
-                              await adminMobileService.reviewCheckin(c.id, 'REJECTED', 'Rejected via Super Admin App');
-                              loadAll();
-                            }}
-                          >
-                            <XCircle size={14} color="#DC2626" />
-                            <Text style={styles.rejectText}>Reject</Text>
-                          </TouchableOpacity>
-                        </View>
-                      )}
-                    </View>
-                  ))}
-                </View>
-
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Daily Work Hours & Exit Logs ({records.length})</Text>
-                  {records.slice(0, 10).map((r) => (
-                    <View key={r.id} style={styles.rowItem}>
-                      <Text style={styles.rowTitle}>{(r as any).user_name || `Record #${r.id}`} • {r.work_date}</Text>
-                      <Text style={styles.subText}>
-                        {(r.working_minutes / 60).toFixed(2)} hrs • {r.status}
-                      </Text>
-                      {(r as any).notes ? (
-                        <Text style={{ fontSize: 11, color: '#DC2626', fontWeight: '700', marginTop: 2 }}>
-                          {(r as any).notes}
-                        </Text>
-                      ) : null}
-                    </View>
-                  ))}
-                </View>
-              </>
-            )}
-
-            {activeModule === 'fieldvisits' && (
-              <>
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Assign New Field Visit</Text>
-                  <TextInput style={styles.input} value={visitTitle} onChangeText={setVisitTitle} placeholder="Visit Title" placeholderTextColor="#94A3B8" />
-                  <TextInput style={styles.input} value={visitClient} onChangeText={setVisitClient} placeholder="Client Name" placeholderTextColor="#94A3B8" />
-                  <TextInput style={styles.input} value={visitPlace} onChangeText={setVisitPlace} placeholder="Location (e.g. Sarojini Nagar)" placeholderTextColor="#94A3B8" />
-                  <TextInput style={styles.input} value={visitDate} onChangeText={setVisitDate} placeholder="Date (YYYY-MM-DD)" placeholderTextColor="#94A3B8" />
-                  <View style={styles.chipWrap}>
-                    {users.filter((u) => u.is_active).map((u) => (
-                      <TouchableOpacity
-                        key={u.id}
-                        style={[styles.chip, assignUserId === u.id && styles.chipActive]}
-                        onPress={() => setAssignUserId(u.id)}
-                      >
-                        <Text style={[styles.chipText, assignUserId === u.id && { color: '#FFFFFF' }]}>{u.name}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  <TouchableOpacity
-                    style={styles.primaryBtn}
-                    onPress={async () => {
-                      if (!visitTitle.trim() || !visitClient.trim() || !visitPlace.trim() || !assignUserId) {
-                        Alert.alert('Missing Fields', 'Fill all fields and pick an employee.');
-                        return;
-                      }
-                      const geo = await resolvePlace(visitPlace);
-                      await adminMobileService.createFieldVisit({
-                        title: visitTitle.trim(),
-                        client_name: visitClient.trim(),
-                        address: geo.address,
-                        latitude: geo.lat,
-                        longitude: geo.lon,
-                        allowed_radius_meters: 150,
-                        assigned_user_id: assignUserId,
-                        scheduled_date: visitDate,
-                      });
-                      setVisitTitle('');
-                      setVisitClient('');
-                      setVisitPlace('');
-                      Alert.alert('Created', 'Field visit assigned!');
-                      loadAll();
-                    }}
-                  >
-                    <Briefcase size={16} color="#FFFFFF" />
-                    <Text style={styles.primaryBtnText}>Create & Notify</Text>
-                  </TouchableOpacity>
-                </View>
-
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Field Visits ({visits.length})</Text>
-                  {visits.map((v) => (
-                    <View key={v.id} style={styles.rowItem}>
-                      <Text style={styles.rowTitle}>{v.title} — {v.client_name}</Text>
-                      <Text style={styles.subText}>{(v as any).assigned_user_name || 'Assigned'} • {v.scheduled_date} • {v.status}</Text>
-                    </View>
-                  ))}
-                </View>
-              </>
-            )}
-
-            {activeModule === 'analytics' && (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>Workforce Analytics (14 Days)</Text>
-                <View style={styles.kpiGrid}>
-                  <View style={styles.kpiCard}>
-                    <Text style={styles.kpiVal}>{analytics?.monthly_attendance_percentage?.toFixed(0) ?? 0}%</Text>
-                    <Text style={styles.kpiLbl}>Attendance Rate</Text>
-                  </View>
-                  <View style={styles.kpiCard}>
-                    <Text style={styles.kpiVal}>{analytics?.average_working_hours?.toFixed(1) ?? 0}h</Text>
-                    <Text style={styles.kpiLbl}>Avg Work Hours</Text>
-                  </View>
-                </View>
-                {analytics?.mode_breakdown?.map((m) => (
-                  <View key={m.mode} style={styles.rowItem}>
-                    <View style={styles.rowBetween}>
-                      <Text style={styles.rowTitle}>{m.mode}</Text>
-                      <Text style={styles.statusTag}>{m.count} check-ins</Text>
-                    </View>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {activeModule === 'locations' && (
-              <>
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Add New Geofence Site</Text>
-                  <TextInput style={styles.input} value={siteSearch} onChangeText={setSiteSearch} placeholder="Search place (e.g. Sarojini Nagar)" placeholderTextColor="#94A3B8" />
-                  <TextInput style={styles.input} value={siteName} onChangeText={setSiteName} placeholder="Site Name" placeholderTextColor="#94A3B8" />
-                  <TextInput style={styles.input} value={siteRadius} onChangeText={setSiteRadius} keyboardType="numeric" placeholder="Radius (m)" placeholderTextColor="#94A3B8" />
-                  <TouchableOpacity
-                    style={styles.primaryBtn}
-                    onPress={async () => {
-                      const geo = await resolvePlace(siteSearch || siteName);
-                      await adminMobileService.createLocation({
-                        name: siteName.trim() || siteSearch.trim(),
-                        latitude: geo.lat,
-                        longitude: geo.lon,
-                        allowed_radius_meters: parseFloat(siteRadius) || 150,
-                        location_type: 'OFFICE',
-                        address: geo.address,
-                      });
-                      setSiteSearch('');
-                      setSiteName('');
-                      Alert.alert('Created', 'Site added!');
-                      loadAll();
-                    }}
-                  >
-                    <Plus size={16} color="#FFFFFF" />
-                    <Text style={styles.primaryBtnText}>Create Site</Text>
-                  </TouchableOpacity>
-                </View>
-
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Assign Employee (Single Day / Date Range)</Text>
-                  <View style={styles.chipWrap}>
-                    {locations.map((loc) => (
-                      <TouchableOpacity key={loc.id} style={[styles.chip, assignSiteId === loc.id && styles.chipActive]} onPress={() => setAssignSiteId(loc.id)}>
-                        <Text style={[styles.chipText, assignSiteId === loc.id && { color: '#FFFFFF' }]}>{loc.name}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  <View style={styles.chipWrap}>
-                    {users.filter((u) => u.is_active).map((u) => (
-                      <TouchableOpacity key={u.id} style={[styles.chip, assignUserId === u.id && styles.chipActive]} onPress={() => setAssignUserId(u.id)}>
-                        <Text style={[styles.chipText, assignUserId === u.id && { color: '#FFFFFF' }]}>{u.name}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  <TextInput style={styles.input} value={assignDate} onChangeText={setAssignDate} placeholder="From Date (YYYY-MM-DD)" placeholderTextColor="#94A3B8" />
-                  <TextInput style={styles.input} value={assignEndDate} onChangeText={setAssignEndDate} placeholder="To Date (optional)" placeholderTextColor="#94A3B8" />
-                  <TouchableOpacity
-                    style={styles.primaryBtn}
-                    onPress={async () => {
-                      if (!assignSiteId || !assignUserId) return Alert.alert('Select both', 'Pick a site and employee.');
-                      await adminMobileService.assignLocation(assignUserId, assignSiteId, assignDate || undefined, assignEndDate || assignDate || undefined);
-                      Alert.alert('Assigned', 'Location assigned!');
-                    }}
-                  >
-                    <Text style={styles.primaryBtnText}>Assign Location</Text>
-                  </TouchableOpacity>
-                </View>
-              </>
-            )}
-
-            {activeModule === 'users' && (
-              <>
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Add New Employee</Text>
-                  <TextInput style={styles.input} value={empName} onChangeText={setEmpName} placeholder="Full Name" placeholderTextColor="#94A3B8" />
-                  <TextInput style={styles.input} value={empEmail} onChangeText={setEmpEmail} placeholder="Work Email" autoCapitalize="none" placeholderTextColor="#94A3B8" />
-                  <TextInput style={styles.input} value={empPassword} onChangeText={setEmpPassword} placeholder="Password (8+ chars)" secureTextEntry placeholderTextColor="#94A3B8" />
-                  <TouchableOpacity
-                    style={styles.primaryBtn}
-                    onPress={async () => {
-                      await adminMobileService.createUser({ name: empName.trim(), email: empEmail.trim().toLowerCase(), password: empPassword, role: 'EMPLOYEE' });
-                      setEmpName('');
-                      setEmpEmail('');
-                      setEmpPassword('');
-                      Alert.alert('Created', 'Employee added!');
-                      loadAll();
-                    }}
-                  >
-                    <Users size={16} color="#FFFFFF" />
-                    <Text style={styles.primaryBtnText}>Create Employee</Text>
-                  </TouchableOpacity>
-                </View>
-
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Employee Directory ({users.length})</Text>
-                  {users.map((u) => (
-                    <View key={u.id} style={styles.rowItem}>
-                      <View style={styles.rowBetween}>
-                        <Text style={styles.rowTitle}>{u.name} ({u.role})</Text>
-                        <TouchableOpacity
-                          onPress={async () => {
-                            await adminMobileService.toggleUserActive(u.id, !u.is_active);
-                            loadAll();
-                          }}
-                        >
-                          <Text style={[styles.statusTag, { color: u.is_active ? '#059669' : '#DC2626' }]}>
-                            {u.is_active ? 'Active' : 'Inactive'}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                      <Text style={styles.subText}>{u.email}</Text>
-                    </View>
-                  ))}
-                </View>
-              </>
-            )}
-
-            {activeModule === 'leaves' && (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>Leave Requests ({leaves.length})</Text>
-                {leaves.map((l) => (
-                  <View key={l.id} style={styles.rowItem}>
-                    <View style={styles.rowBetween}>
-                      <Text style={styles.rowTitle}>{(l as any).user_name || `Leave #${l.id}`} ({l.leave_type})</Text>
-                      <Text style={styles.statusTag}>{l.status}</Text>
-                    </View>
-                    <Text style={styles.subText}>{l.start_date} to {l.end_date}: {l.reason}</Text>
-                    {l.status === 'PENDING' && (
-                      <View style={styles.actionRow}>
-                        <TouchableOpacity
-                          style={styles.approveBtn}
-                          onPress={async () => {
-                            await adminMobileService.reviewLeave(l.id, 'APPROVED');
-                            loadAll();
-                          }}
-                        >
-                          <Text style={styles.approveText}>Approve</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.rejectBtn}
-                          onPress={async () => {
-                            await adminMobileService.reviewLeave(l.id, 'REJECTED');
-                            loadAll();
-                          }}
-                        >
-                          <Text style={styles.rejectText}>Reject</Text>
-                        </TouchableOpacity>
-                      </View>
-                    )}
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {activeModule === 'audit' && (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>Audit Logs ({auditLogs.length})</Text>
-                {auditLogs.map((a) => (
-                  <View key={a.id} style={styles.rowItem}>
-                    <Text style={styles.rowTitle}>{a.action}</Text>
-                    <Text style={styles.subText}>{a.details || a.target_type}</Text>
-                    <Text style={styles.timeText}>{formatLocalDateTime(a.created_at)}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-          </>
-        )}
-      </ScrollView>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -640,146 +279,152 @@ export default function SuperAdminPortalScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#F4F5FC' },
   topHeader: {
-    backgroundColor: '#14123A',
-    paddingHorizontal: 18,
-    paddingVertical: 14,
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  logoBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: '#1E1B4B',
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
-  headerSub: { color: '#CBD5E1', fontSize: 11 },
-  logoutPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(239,68,68,0.18)',
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
-  },
-  logoutPillText: { color: '#FCA5A5', fontSize: 11, fontWeight: '700' },
-  moduleBar: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
-    paddingVertical: 10,
   },
-  pillRow: { flexDirection: 'row', gap: 8 },
-  modPill: {
+  headerTitle: { fontSize: 18, fontWeight: '800', color: '#14123A' },
+  headerSub: { fontSize: 12, color: '#64748B', fontWeight: '600' },
+  bellBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeDot: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    backgroundColor: '#E11D48',
+    borderRadius: 999,
+    minWidth: 18,
+    height: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  badgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  container: { padding: 16, paddingBottom: 32, gap: 14 },
+  heroCard: { borderRadius: 20, padding: 18 },
+  heroLabel: { fontSize: 10, fontWeight: '800', color: '#A5B4FC', letterSpacing: 1 },
+  heroTitle: { fontSize: 22, fontWeight: '800', color: '#FFFFFF', marginTop: 4 },
+  heroSub: { fontSize: 12, color: '#E0E7FF', marginTop: 4 },
+  heroActions: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  heroPrimaryBtn: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 12,
+  },
+  heroPrimaryText: { color: '#3730A3', fontSize: 12, fontWeight: '800' },
+  heroSecondaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#EEF2FF',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderRadius: 12,
   },
-  modPillActive: { backgroundColor: '#4338CA' },
-  modPillText: { fontSize: 12, fontWeight: '700', color: '#4338CA' },
-  container: { padding: 16, gap: 12, paddingBottom: 32 },
-  heroCard: {
-    backgroundColor: '#14123A',
-    borderRadius: 18,
-    padding: 18,
-  },
-  heroTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
-  heroSub: { color: '#CBD5E1', fontSize: 12, marginTop: 4 },
-  alertBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    borderRadius: 14,
-    padding: 12,
-  },
-  alertText: { flex: 1, color: '#DC2626', fontSize: 12, fontWeight: '700' },
-  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  kpiCard: {
-    width: '48%',
+  heroSecondaryText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  statCard: {
+    width: '48.5%',
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
     padding: 14,
-  },
-  kpiVal: { fontSize: 22, fontWeight: '800', color: '#14123A' },
-  kpiLbl: { fontSize: 11, color: '#64748B', marginTop: 2, fontWeight: '600' },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    padding: 16,
-    gap: 10,
   },
-  cardTitle: { fontSize: 15, fontWeight: '800', color: '#14123A' },
-  rowItem: { borderTopWidth: 1, borderTopColor: '#F1F5F9', paddingTop: 10 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  rowTitle: { fontSize: 13, fontWeight: '700', color: '#14123A' },
-  subText: { fontSize: 12, color: '#64748B', marginTop: 2 },
-  timeText: { fontSize: 10, color: '#4338CA', marginTop: 2, fontWeight: '600' },
-  statusTag: { fontSize: 11, fontWeight: '800', color: '#4338CA' },
-  actionRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  approveBtn: {
-    flex: 1,
-    flexDirection: 'row',
+  statIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    backgroundColor: '#D1FAE5',
-    paddingVertical: 8,
-    borderRadius: 10,
+    marginBottom: 8,
   },
-  approveText: { fontSize: 12, fontWeight: '700', color: '#059669' },
-  rejectBtn: {
-    flex: 1,
+  statVal: { fontSize: 22, fontWeight: '800', color: '#14123A' },
+  statLbl: { fontSize: 12, fontWeight: '600', color: '#64748B', marginTop: 2 },
+  sectionHeader: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    backgroundColor: '#FEE2E2',
-    paddingVertical: 8,
-    borderRadius: 10,
+    marginTop: 4,
   },
-  rejectText: { fontSize: 12, fontWeight: '700', color: '#DC2626' },
-  input: {
-    backgroundColor: '#F4F5FC',
-    borderRadius: 12,
+  sectionTitle: { fontSize: 16, fontWeight: '800', color: '#14123A' },
+  seeAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  seeAllText: { fontSize: 13, fontWeight: '700', color: '#4338CA' },
+  emptyCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 24,
+    alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    color: '#14123A',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 13,
+    borderColor: '#E2E8F0',
   },
-  primaryBtn: {
+  emptyText: { color: '#64748B', fontSize: 13, fontWeight: '600' },
+  listCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  empName: { fontSize: 14, fontWeight: '800', color: '#14123A' },
+  empMeta: { fontSize: 12, color: '#64748B', marginTop: 2 },
+  statusPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999 },
+  pillGreen: { backgroundColor: '#ECFDF5' },
+  pillRed: { backgroundColor: '#FFF1F2' },
+  pillAmber: { backgroundColor: '#FFFBEB' },
+  statusText: { fontSize: 10, fontWeight: '800' },
+  actionRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  actionBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#4338CA',
-    borderRadius: 12,
-    paddingVertical: 12,
-  },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    gap: 5,
+    paddingVertical: 8,
     borderRadius: 10,
-    backgroundColor: '#EEF2FF',
   },
-  chipActive: { backgroundColor: '#4338CA' },
-  chipText: { fontSize: 11, fontWeight: '700', color: '#4338CA' },
+  approveBtn: { backgroundColor: '#ECFDF5' },
+  rejectBtn: { backgroundColor: '#FFF1F2' },
+  approveText: { color: '#047857', fontSize: 12, fontWeight: '700' },
+  rejectText: { color: '#BE123C', fontSize: 12, fontWeight: '700' },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.55)',
+    justifyContent: 'flex-end',
+  },
+  modalBox: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  modalTitle: { fontSize: 17, fontWeight: '800', color: '#14123A' },
+  alertItem: {
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  alertTitle: { fontSize: 13, fontWeight: '800', color: '#14123A' },
+  alertMsg: { fontSize: 12, color: '#475569', marginTop: 2 },
 });
