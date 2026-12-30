@@ -227,7 +227,7 @@ export const LocationsView: React.FC<Props> = ({ locations, users, onReloadLocat
         </div>
         <button
           onClick={openAddModal}
-          className="px-4 py-2 bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs rounded-xl transition shadow-lg shadow-sky-500/20 flex items-center gap-1.5 self-start sm:self-auto"
+          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition shadow-lg shadow-indigo-500/20 flex items-center gap-1.5 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           <span>Add Location</span>
@@ -312,17 +312,17 @@ export const LocationsView: React.FC<Props> = ({ locations, users, onReloadLocat
               <div className="flex items-center gap-2 pt-2">
                 <button
                   onClick={() => openEditModal(loc)}
-                  className="flex-1 py-1.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 transition flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2 px-3 bg-indigo-50 hover:bg-indigo-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#4338CA] dark:text-sky-400 text-xs font-bold rounded-xl border border-indigo-200 dark:border-slate-700 transition flex items-center justify-center gap-1.5"
                 >
-                  <Edit2 className="w-3 h-3 text-sky-400" />
-                  <span>Edit</span>
+                  <Edit2 className="w-3.5 h-3.5" />
+                  <span>Edit / Draw</span>
                 </button>
 
                 <button
                   onClick={() => setAssignLocation(loc)}
-                  className="py-1.5 px-3 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/30 text-xs font-semibold rounded-xl transition flex items-center gap-1.5"
+                  className="py-2 px-3 bg-sky-50 hover:bg-sky-100 dark:bg-sky-500/10 dark:hover:bg-sky-500/20 text-sky-700 dark:text-sky-400 border border-sky-200 dark:border-sky-500/30 text-xs font-bold rounded-xl transition flex items-center gap-1.5"
                 >
-                  <UsersIcon className="w-3 h-3" />
+                  <UsersIcon className="w-3.5 h-3.5" />
                   <span>Assign</span>
                 </button>
 
@@ -345,18 +345,23 @@ export const LocationsView: React.FC<Props> = ({ locations, users, onReloadLocat
 
       {/* Add / Edit Location Modal */}
       {(isAddOpen || editingLocation) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-bold text-white">
-                {editingLocation ? 'Edit Location' : 'Add New Location'}
-              </h2>
+              <div>
+                <h2 className="text-base font-bold text-[#14123A] dark:text-white">
+                  {editingLocation ? 'Edit Location & Geofence' : 'Add New Location & Geofence'}
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Search place or click/draw directly on the map to set pin & geofence perimeter
+                </p>
+              </div>
               <button
                 onClick={() => {
                   setIsAddOpen(false);
                   setEditingLocation(null);
                 }}
-                className="text-slate-400 hover:text-white"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
               >
                 <X className="w-5 h-5" />
               </button>

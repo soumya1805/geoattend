@@ -168,13 +168,16 @@ export const AttendanceView: React.FC<Props> = ({
         r.late_minutes,
         r.missing_checkout,
       ]);
-      const csv = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+      const csvString = [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+      const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.setAttribute('href', encodeURI(csv));
+      link.setAttribute('href', url);
       link.setAttribute('download', `GeoAttend_WorkHours_${new Date().toISOString().split('T')[0]}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      URL.revokeObjectURL(url);
       return;
     }
 
@@ -273,10 +276,10 @@ export const AttendanceView: React.FC<Props> = ({
 
           <button
             onClick={handleExportCsv}
-            className="px-4 py-2 bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs rounded-xl flex items-center gap-1.5"
+            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-sm"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Export CSV</span>
+            <span>Download CSV</span>
           </button>
         </div>
       </div>

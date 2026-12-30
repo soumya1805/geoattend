@@ -37,6 +37,8 @@ html.light body {
 
 html.light .bg-slate-950,
 html.light .bg-slate-950\/90,
+html.light .bg-slate-950\/80,
+html.light .bg-slate-950\/70,
 html.light .bg-slate-950\/60 {
   background-color: #F4F5FC !important;
 }
@@ -47,6 +49,13 @@ html.light .bg-slate-900\/80,
 html.light .bg-slate-900\/50 {
   background-color: #FFFFFF !important;
   box-shadow: 0 2px 10px rgba(20, 18, 58, 0.04);
+}
+
+html.light .bg-slate-800,
+html.light .bg-slate-800\/80,
+html.light .bg-slate-800\/60,
+html.light .bg-slate-800\/40 {
+  background-color: #F1F5F9 !important;
 }
 
 html.light .border-slate-800,
