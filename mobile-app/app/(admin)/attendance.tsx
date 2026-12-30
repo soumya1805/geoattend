@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   Modal,
   Alert,
+  Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -19,6 +20,7 @@ import {
   X,
   Clock,
   ChevronRight,
+  Download,
 } from 'lucide-react-native';
 import { adminMobileService } from '../../src/services/admin';
 import { Checkin } from '../../src/types';
@@ -117,13 +119,69 @@ export default function AdminAttendanceScreen() {
     });
   };
 
+  const handleExportCsv = async () => {
+    try {
+      let csv = '';
+      if (tab === 'records') {
+        if (records.length === 0) {
+          Alert.alert('No Data', 'No daily attendance records to export.');
+          return;
+        }
+        const headers = 'Date,Employee,Site,Mode,Status,Check-In,Check-Out,Working Mins,Out-of-Geofence';
+        const rows = records.map((r) =>
+          [
+            r.work_date,
+            `"${(r.user_name || `User #${r.user_id}`).replace(/"/g, '""')}"`,
+            `"${(r.location_name || '-').replace(/"/g, '""')}"`,
+            r.attendance_mode || 'OFFICE',
+            r.status || 'PRESENT',
+            r.checkin_time ? formatLocalTime(r.checkin_time) : '-',
+            r.checkout_time ? formatLocalTime(r.checkout_time) : 'Open',
+            r.working_minutes ?? 0,
+            `"${(r.notes || '').replace(/"/g, '""')}"`,
+          ].join(',')
+        );
+        csv = [headers, ...rows].join('\n');
+      } else {
+        if (checkins.length === 0) {
+          Alert.alert('No Data', 'No check-in submissions to export.');
+          return;
+        }
+        const headers = 'ID,Employee,Site,Mode,Status,Captured At,Distance(m)';
+        const rows = checkins.map((c) =>
+          [
+            c.id,
+            `"${((c as any).user_name || `User #${c.user_id}`).replace(/"/g, '""')}"`,
+            `"${(c.location_name || '-').replace(/"/g, '""')}"`,
+            c.attendance_mode || 'OFFICE',
+            c.verification_status,
+            formatLocalDateTime(c.captured_at),
+            c.distance_meters != null ? Math.round(c.distance_meters) : '-',
+          ].join(',')
+        );
+        csv = [headers, ...rows].join('\n');
+      }
+
+      await Share.share({
+        title: `GeoAttend_${tab}_${new Date().toISOString().slice(0, 10)}.csv`,
+        message: csv,
+      });
+    } catch (e: any) {
+      Alert.alert('Export Error', e?.message || 'Could not export attendance CSV');
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle}>Attendance</Text>
           <Text style={styles.headerSub}>Tap any employee name for full site & geofence details</Text>
         </View>
+        <TouchableOpacity style={styles.exportBtn} onPress={handleExportCsv}>
+          <Download size={14} color="#FFFFFF" />
+          <Text style={styles.exportBtnText}>CSV</Text>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.segmentWrap}>
@@ -362,12 +420,26 @@ export default function AdminAttendanceScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#F4F5FC' },
   header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
     paddingHorizontal: 16,
     paddingVertical: 12,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
   },
+  exportBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#4338CA',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  exportBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   headerTitle: { fontSize: 18, fontWeight: '800', color: '#14123A' },
   headerSub: { fontSize: 12, color: '#64748B', fontWeight: '600', marginTop: 1 },
   segmentWrap: {

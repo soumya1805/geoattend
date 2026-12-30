@@ -23,6 +23,7 @@ import {
   X,
   CheckCircle2,
   XCircle,
+  Edit2,
 } from 'lucide-react-native';
 import {
   adminMobileService,
@@ -31,6 +32,7 @@ import {
 } from '../../src/services/admin';
 import { Location, FieldVisit, LeaveRequest } from '../../src/types';
 import { formatLocalDateTime } from '../../src/utils/date';
+import { MobileGeofencePicker } from '../../src/components/MobileGeofencePicker';
 
 type ManageModule = 'fieldvisits' | 'analytics' | 'locations' | 'users' | 'leaves' | 'audit';
 
@@ -55,18 +57,31 @@ export default function AdminManageScreen() {
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
 
-  // Modals
-  const [showAddLocation, setShowAddLocation] = useState(false);
+  // Location Add / Edit Modal State
+  const [showLocationModal, setShowLocationModal] = useState(false);
+  const [editingLocation, setEditingLocation] = useState<Location | null>(null);
   const [locName, setLocName] = useState('');
-  const [locLat, setLocLat] = useState('');
-  const [locLng, setLocLng] = useState('');
+  const [locAddress, setLocAddress] = useState('');
+  const [locLat, setLocLat] = useState('26.4912');
+  const [locLng, setLocLng] = useState('77.9912');
   const [locRadius, setLocRadius] = useState('150');
+  const [locType, setLocType] = useState<'OFFICE' | 'FIELD' | 'REMOTE'>('OFFICE');
+  const [locActive, setLocActive] = useState(true);
 
-  const [showAddUser, setShowAddUser] = useState(false);
+  // Employee Add / Edit Modal State
+  const [showUserModal, setShowUserModal] = useState(false);
+  const [editingUser, setEditingUser] = useState<any | null>(null);
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [newRole, setNewRole] = useState<'USER' | 'ADMIN'>('USER');
   const [newDept, setNewDept] = useState('Operations');
+  const [newPhone, setNewPhone] = useState('');
+  const [newShiftStart, setNewShiftStart] = useState('09:00');
+  const [newShiftEnd, setNewShiftEnd] = useState('18:00');
+  const [newGrace, setNewGrace] = useState('15');
+  const [newModes, setNewModes] = useState('OFFICE,FIELD,REMOTE');
+  const [newUserActive, setNewUserActive] = useState(true);
 
   const loadData = useCallback(async () => {
     try {
@@ -96,7 +111,31 @@ export default function AdminManageScreen() {
     loadData();
   }, [loadData]);
 
-  const handleCreateLocation = async () => {
+  const openAddLocation = () => {
+    setEditingLocation(null);
+    setLocName('');
+    setLocAddress('');
+    setLocLat('26.4912');
+    setLocLng('77.9912');
+    setLocRadius('150');
+    setLocType('OFFICE');
+    setLocActive(true);
+    setShowLocationModal(true);
+  };
+
+  const openEditLocation = (loc: Location) => {
+    setEditingLocation(loc);
+    setLocName(loc.name);
+    setLocAddress(loc.address || '');
+    setLocLat(String(loc.latitude));
+    setLocLng(String(loc.longitude));
+    setLocRadius(String(loc.allowed_radius_meters));
+    setLocType((loc.location_type as any) || 'OFFICE');
+    setLocActive(loc.is_active);
+    setShowLocationModal(true);
+  };
+
+  const handleSaveLocation = async () => {
     const lat = parseFloat(locLat);
     const lng = parseFloat(locLng);
     const radius = parseFloat(locRadius) || 150;
@@ -105,43 +144,102 @@ export default function AdminManageScreen() {
       return;
     }
     try {
-      await adminMobileService.createLocation({
-        name: locName.trim(),
-        latitude: lat,
-        longitude: lng,
-        allowed_radius_meters: radius,
-        location_type: 'OFFICE',
-      });
-      setShowAddLocation(false);
-      setLocName('');
-      setLocLat('');
-      setLocLng('');
+      if (editingLocation) {
+        await adminMobileService.updateLocation(editingLocation.id, {
+          name: locName.trim(),
+          address: locAddress.trim() || undefined,
+          latitude: lat,
+          longitude: lng,
+          allowed_radius_meters: radius,
+          location_type: locType,
+          is_active: locActive,
+        });
+      } else {
+        await adminMobileService.createLocation({
+          name: locName.trim(),
+          address: locAddress.trim() || undefined,
+          latitude: lat,
+          longitude: lng,
+          allowed_radius_meters: radius,
+          location_type: locType,
+        });
+      }
+      setShowLocationModal(false);
       await loadData();
     } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Could not create location');
+      Alert.alert('Error', e?.message || 'Could not save location');
     }
   };
 
-  const handleCreateUser = async () => {
-    if (!newName.trim() || !newEmail.trim() || !newPassword.trim()) {
+  const openAddUser = () => {
+    setEditingUser(null);
+    setNewName('');
+    setNewEmail('');
+    setNewPassword('');
+    setNewRole('USER');
+    setNewDept('Operations');
+    setNewPhone('');
+    setNewShiftStart('09:00');
+    setNewShiftEnd('18:00');
+    setNewGrace('15');
+    setNewModes('OFFICE,FIELD,REMOTE');
+    setNewUserActive(true);
+    setShowUserModal(true);
+  };
+
+  const openEditUser = (u: any) => {
+    setEditingUser(u);
+    setNewName(u.name || '');
+    setNewEmail(u.email || '');
+    setNewPassword('');
+    setNewRole(u.role === 'ADMIN' ? 'ADMIN' : 'USER');
+    setNewDept(u.department || '');
+    setNewPhone(u.phone || '');
+    setNewShiftStart(u.shift_start_time || '09:00');
+    setNewShiftEnd(u.shift_end_time || '18:00');
+    setNewGrace(String(u.grace_period_minutes ?? 15));
+    setNewModes(u.allowed_attendance_modes || 'OFFICE,FIELD,REMOTE');
+    setNewUserActive(u.is_active !== false);
+    setShowUserModal(true);
+  };
+
+  const handleSaveUser = async () => {
+    if (!newName.trim() || (!editingUser && (!newEmail.trim() || !newPassword.trim()))) {
       Alert.alert('Invalid Input', 'Enter full name, email, and password.');
       return;
     }
     try {
-      await adminMobileService.createUser({
-        name: newName.trim(),
-        email: newEmail.trim().toLowerCase(),
-        password: newPassword,
-        role: 'EMPLOYEE',
-        department: newDept.trim() || 'Operations',
-      });
-      setShowAddUser(false);
-      setNewName('');
-      setNewEmail('');
-      setNewPassword('');
+      if (editingUser) {
+        await adminMobileService.updateUser(editingUser.id, {
+          name: newName.trim(),
+          role: newRole,
+          is_active: newUserActive,
+          department: newDept.trim() || undefined,
+          phone: newPhone.trim() || undefined,
+          shift_start_time: newShiftStart.trim() || '09:00',
+          shift_end_time: newShiftEnd.trim() || '18:00',
+          grace_period_minutes: parseInt(newGrace, 10) || 15,
+          allowed_attendance_modes: newModes.trim() || 'OFFICE,FIELD,REMOTE',
+          reset_password: newPassword.trim() ? newPassword.trim() : undefined,
+        });
+      } else {
+        await adminMobileService.createUser({
+          name: newName.trim(),
+          email: newEmail.trim().toLowerCase(),
+          password: newPassword,
+          role: newRole,
+          department: newDept.trim() || 'Operations',
+          phone: newPhone.trim() || undefined,
+          shift_start_time: newShiftStart.trim() || '09:00',
+          shift_end_time: newShiftEnd.trim() || '18:00',
+          grace_period_minutes: parseInt(newGrace, 10) || 15,
+          allowed_attendance_modes: newModes.trim() || 'OFFICE,FIELD,REMOTE',
+        });
+      }
+      setShowUserModal(false);
       await loadData();
     } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Could not create employee');
+      Alert.alert('Error', e?.message || 'Could not save employee');
     }
   };
 
@@ -261,7 +359,7 @@ export default function AdminManageScreen() {
             <>
               <View style={styles.rowBetween}>
                 <Text style={styles.sectionTitle}>Geofence Locations ({locations.length})</Text>
-                <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddLocation(true)}>
+                <TouchableOpacity style={styles.addBtn} onPress={openAddLocation}>
                   <Plus size={14} color="#FFFFFF" />
                   <Text style={styles.addBtnText}>Add Site</Text>
                 </TouchableOpacity>
@@ -274,9 +372,20 @@ export default function AdminManageScreen() {
                       <Text style={styles.pillIndigoText}>{loc.allowed_radius_meters}m</Text>
                     </View>
                   </View>
+                  {!!loc.address && <Text style={styles.cardSub}>{loc.address}</Text>}
                   <Text style={styles.cardMeta}>
-                    {loc.latitude.toFixed(5)}, {loc.longitude.toFixed(5)} · {loc.location_type || 'OFFICE'}
+                    {loc.latitude.toFixed(5)}, {loc.longitude.toFixed(5)} · {loc.location_type || 'OFFICE'} ·{' '}
+                    {loc.is_active ? 'Active' : 'Inactive'}
                   </Text>
+                  <View style={styles.actionRow}>
+                    <TouchableOpacity
+                      style={[styles.actionBtn, { backgroundColor: '#EEF2FF' }]}
+                      onPress={() => openEditLocation(loc)}
+                    >
+                      <Edit2 size={13} color="#4338CA" />
+                      <Text style={[styles.actionText, { color: '#4338CA' }]}>Edit / Draw Geofence</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               ))}
             </>
@@ -286,7 +395,7 @@ export default function AdminManageScreen() {
             <>
               <View style={styles.rowBetween}>
                 <Text style={styles.sectionTitle}>Employees & Users ({users.length})</Text>
-                <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddUser(true)}>
+                <TouchableOpacity style={styles.addBtn} onPress={openAddUser}>
                   <Plus size={14} color="#FFFFFF" />
                   <Text style={styles.addBtnText}>Add User</Text>
                 </TouchableOpacity>
@@ -295,27 +404,41 @@ export default function AdminManageScreen() {
                 <View key={u.id} style={styles.card}>
                   <View style={styles.rowBetween}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.cardTitle}>{u.full_name}</Text>
+                      <Text style={styles.cardTitle}>{u.name || `Employee #${u.id}`}</Text>
                       <Text style={styles.cardSub}>
                         {u.email} · {u.role}
                       </Text>
-                    </View>
-                    <TouchableOpacity
-                      style={[
-                        styles.statusToggle,
-                        { backgroundColor: u.is_active ? '#ECFDF5' : '#FFF1F2' },
-                      ]}
-                      onPress={() => handleToggleUser(u)}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 11,
-                          fontWeight: '800',
-                          color: u.is_active ? '#047857' : '#BE123C',
-                        }}
-                      >
-                        {u.is_active ? 'ACTIVE' : 'DISABLED'}
+                      <Text style={styles.cardMeta}>
+                        {u.department || 'General'} · {u.shift_start_time || '09:00'}-{u.shift_end_time || '18:00'}
                       </Text>
+                    </View>
+                    <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                      <TouchableOpacity
+                        style={[
+                          styles.statusToggle,
+                          { backgroundColor: u.is_active ? '#ECFDF5' : '#FFF1F2' },
+                        ]}
+                        onPress={() => handleToggleUser(u)}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 11,
+                            fontWeight: '800',
+                            color: u.is_active ? '#047857' : '#BE123C',
+                          }}
+                        >
+                          {u.is_active ? 'ACTIVE' : 'DISABLED'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                  <View style={styles.actionRow}>
+                    <TouchableOpacity
+                      style={[styles.actionBtn, { backgroundColor: '#EEF2FF' }]}
+                      onPress={() => openEditUser(u)}
+                    >
+                      <Edit2 size={13} color="#4338CA" />
+                      <Text style={[styles.actionText, { color: '#4338CA' }]}>Edit Employee</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -396,90 +519,186 @@ export default function AdminManageScreen() {
         </ScrollView>
       )}
 
-      {/* Add Location Modal */}
-      <Modal visible={showAddLocation} transparent animationType="slide">
+      {/* Add / Edit Location + Interactive Pin-Drop & Geofence Draw Modal */}
+      <Modal visible={showLocationModal} transparent animationType="slide">
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, { maxHeight: '90%' }]}>
             <View style={styles.rowBetween}>
-              <Text style={styles.modalTitle}>Add Geofence Location</Text>
-              <TouchableOpacity onPress={() => setShowAddLocation(false)}>
+              <Text style={styles.modalTitle}>
+                {editingLocation ? 'Edit Location & Geofence' : 'Add Geofence Location'}
+              </Text>
+              <TouchableOpacity onPress={() => setShowLocationModal(false)}>
                 <X size={20} color="#14123A" />
               </TouchableOpacity>
             </View>
-            <TextInput
-              style={styles.input}
-              placeholder="Site Name (e.g. Chambal Office)"
-              value={locName}
-              onChangeText={setLocName}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Latitude (e.g. 26.4912)"
-              keyboardType="numeric"
-              value={locLat}
-              onChangeText={setLocLat}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Longitude (e.g. 77.9912)"
-              keyboardType="numeric"
-              value={locLng}
-              onChangeText={setLocLng}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Radius in meters (e.g. 150)"
-              keyboardType="numeric"
-              value={locRadius}
-              onChangeText={setLocRadius}
-            />
-            <TouchableOpacity style={styles.submitBtn} onPress={handleCreateLocation}>
-              <Text style={styles.submitBtnText}>Create Location</Text>
-            </TouchableOpacity>
+            <ScrollView contentContainerStyle={{ gap: 10, paddingBottom: 12 }}>
+              <MobileGeofencePicker
+                latitude={parseFloat(locLat)}
+                longitude={parseFloat(locLng)}
+                radiusMeters={parseFloat(locRadius)}
+                onChange={(lat, lng, radius, addr, place) => {
+                  setLocLat(String(lat));
+                  setLocLng(String(lng));
+                  if (radius !== undefined) setLocRadius(String(radius));
+                  if (addr) setLocAddress(addr);
+                  if (place && !locName.trim()) setLocName(place);
+                }}
+              />
+
+              <TextInput
+                style={styles.input}
+                placeholder="Site Name (e.g. Chambal Office)"
+                value={locName}
+                onChangeText={setLocName}
+              />
+
+              <View style={styles.typeRow}>
+                {(['OFFICE', 'FIELD', 'REMOTE'] as const).map((t) => (
+                  <TouchableOpacity
+                    key={t}
+                    style={[styles.typeChip, locType === t && styles.typeChipActive]}
+                    onPress={() => setLocType(t)}
+                  >
+                    <Text style={[styles.typeChipText, locType === t && styles.typeChipTextActive]}>{t}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  placeholder="Latitude"
+                  keyboardType="numeric"
+                  value={locLat}
+                  onChangeText={setLocLat}
+                />
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  placeholder="Longitude"
+                  keyboardType="numeric"
+                  value={locLng}
+                  onChangeText={setLocLng}
+                />
+              </View>
+
+              <TextInput
+                style={styles.input}
+                placeholder="Radius in meters (e.g. 150)"
+                keyboardType="numeric"
+                value={locRadius}
+                onChangeText={setLocRadius}
+              />
+
+              <TextInput
+                style={styles.input}
+                placeholder="Address (optional)"
+                value={locAddress}
+                onChangeText={setLocAddress}
+              />
+
+              <TouchableOpacity style={styles.submitBtn} onPress={handleSaveLocation}>
+                <Text style={styles.submitBtnText}>
+                  {editingLocation ? 'Save Location Changes' : 'Create Location'}
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
 
-      {/* Add Employee Modal */}
-      <Modal visible={showAddUser} transparent animationType="slide">
+      {/* Add / Edit Employee Modal */}
+      <Modal visible={showUserModal} transparent animationType="slide">
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, { maxHeight: '90%' }]}>
             <View style={styles.rowBetween}>
-              <Text style={styles.modalTitle}>Add Employee</Text>
-              <TouchableOpacity onPress={() => setShowAddUser(false)}>
+              <Text style={styles.modalTitle}>
+                {editingUser ? `Edit: ${editingUser.name}` : 'Add Employee'}
+              </Text>
+              <TouchableOpacity onPress={() => setShowUserModal(false)}>
                 <X size={20} color="#14123A" />
               </TouchableOpacity>
             </View>
-            <TextInput
-              style={styles.input}
-              placeholder="Full Name"
-              value={newName}
-              onChangeText={setNewName}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Email Address"
-              autoCapitalize="none"
-              keyboardType="email-address"
-              value={newEmail}
-              onChangeText={setNewEmail}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Password"
-              secureTextEntry
-              value={newPassword}
-              onChangeText={setNewPassword}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Department"
-              value={newDept}
-              onChangeText={setNewDept}
-            />
-            <TouchableOpacity style={styles.submitBtn} onPress={handleCreateUser}>
-              <Text style={styles.submitBtnText}>Create Employee</Text>
-            </TouchableOpacity>
+            <ScrollView contentContainerStyle={{ gap: 10, paddingBottom: 12 }}>
+              <TextInput
+                style={styles.input}
+                placeholder="Full Name"
+                value={newName}
+                onChangeText={setNewName}
+              />
+              <TextInput
+                style={[styles.input, editingUser && { opacity: 0.6 }]}
+                placeholder="Email Address"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                editable={!editingUser}
+                value={newEmail}
+                onChangeText={setNewEmail}
+              />
+              <TextInput
+                style={styles.input}
+                placeholder={editingUser ? 'Reset Password (optional)' : 'Password'}
+                secureTextEntry
+                value={newPassword}
+                onChangeText={setNewPassword}
+              />
+
+              <View style={styles.typeRow}>
+                {(['USER', 'ADMIN'] as const).map((r) => (
+                  <TouchableOpacity
+                    key={r}
+                    style={[styles.typeChip, newRole === r && styles.typeChipActive]}
+                    onPress={() => setNewRole(r)}
+                  >
+                    <Text style={[styles.typeChipText, newRole === r && styles.typeChipTextActive]}>
+                      {r === 'ADMIN' ? 'SUPER ADMIN' : 'EMPLOYEE'}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  placeholder="Department"
+                  value={newDept}
+                  onChangeText={setNewDept}
+                />
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  placeholder="Phone"
+                  value={newPhone}
+                  onChangeText={setNewPhone}
+                />
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  placeholder="Shift Start (09:00)"
+                  value={newShiftStart}
+                  onChangeText={setNewShiftStart}
+                />
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  placeholder="Shift End (18:00)"
+                  value={newShiftEnd}
+                  onChangeText={setNewShiftEnd}
+                />
+              </View>
+
+              <TextInput
+                style={styles.input}
+                placeholder="Allowed Modes (OFFICE,FIELD,REMOTE)"
+                value={newModes}
+                onChangeText={setNewModes}
+              />
+
+              <TouchableOpacity style={styles.submitBtn} onPress={handleSaveUser}>
+                <Text style={styles.submitBtnText}>
+                  {editingUser ? 'Save Employee Changes' : 'Create Employee'}
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -533,7 +752,7 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  cardTitle: { fontSize: 14, fontWeight: '800', color: '#14123A', flex: 1 },
+  cardTitle: { fontSize: 15, fontWeight: '800', color: '#14123A' },
   cardSub: { fontSize: 12, color: '#475569', marginTop: 3 },
   cardMeta: { fontSize: 11, color: '#64748B', marginTop: 2 },
   pillIndigo: { backgroundColor: '#EEF2FF', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999 },
@@ -594,6 +813,17 @@ const styles = StyleSheet.create({
     color: '#14123A',
     backgroundColor: '#F8FAFC',
   },
+  typeRow: { flexDirection: 'row', gap: 8 },
+  typeChip: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#EEF2FF',
+    alignItems: 'center',
+  },
+  typeChipActive: { backgroundColor: '#4338CA' },
+  typeChipText: { fontSize: 11, fontWeight: '800', color: '#4338CA' },
+  typeChipTextActive: { color: '#FFFFFF' },
   submitBtn: {
     backgroundColor: '#4338CA',
     borderRadius: 14,

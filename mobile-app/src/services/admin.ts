@@ -53,8 +53,39 @@ export const adminMobileService = {
     apiRequest<AnalyticsSummary>(`/admin/reports/analytics?days=${days}`, { requiresAuth: true }),
   getRecords: () => apiRequest<AttendanceRecord[]>('/admin/records?limit=50', { requiresAuth: true }),
   getUsers: () => apiRequest<User[]>('/admin/users?limit=200', { requiresAuth: true }),
-  createUser: (payload: { name: string; email: string; password: string; role: string; department?: string }) =>
+  createUser: (payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: string;
+    department?: string;
+    phone?: string;
+    shift_start_time?: string;
+    shift_end_time?: string;
+    grace_period_minutes?: number;
+    allowed_attendance_modes?: string;
+  }) =>
     apiRequest<User>('/admin/users', { method: 'POST', body: JSON.stringify(payload), requiresAuth: true }),
+  updateUser: (
+    userId: number,
+    payload: {
+      name?: string;
+      role?: string;
+      is_active?: boolean;
+      department?: string;
+      phone?: string;
+      shift_start_time?: string;
+      shift_end_time?: string;
+      grace_period_minutes?: number;
+      allowed_attendance_modes?: string;
+      reset_password?: string;
+    }
+  ) =>
+    apiRequest<User>(`/admin/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+      requiresAuth: true,
+    }),
   toggleUserActive: (userId: number, isActive: boolean) =>
     apiRequest<User>(`/admin/users/${userId}`, {
       method: 'PATCH',
@@ -70,6 +101,23 @@ export const adminMobileService = {
     location_type: string;
     address?: string;
   }) => apiRequest<Location>('/admin/locations', { method: 'POST', body: JSON.stringify(payload), requiresAuth: true }),
+  updateLocation: (
+    locationId: number,
+    payload: {
+      name?: string;
+      latitude?: number;
+      longitude?: number;
+      allowed_radius_meters?: number;
+      location_type?: string;
+      address?: string;
+      is_active?: boolean;
+    }
+  ) =>
+    apiRequest<Location>(`/admin/locations/${locationId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+      requiresAuth: true,
+    }),
   assignLocation: (userId: number, locationId: number, startDate?: string, endDate?: string) => {
     const params = new URLSearchParams();
     if (startDate) params.set('start_date', startDate);
