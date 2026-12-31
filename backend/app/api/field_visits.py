@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.api.deps import get_current_user, get_current_active_admin
 from app.models.user import User, UserRole
+from app.models.location import Location
 from app.models.workforce import FieldVisit, FieldVisitStatus
 from app.models.audit_log import AuditLog
 from app.schemas.workforce import (
@@ -67,6 +68,119 @@ def get_my_field_visits(
         query = query.filter(FieldVisit.status == status_filter)
     visits = query.order_by(FieldVisit.scheduled_date.desc(), FieldVisit.id.desc()).all()
     return [_to_visit_response(v) for v in visits]
+
+
+@router.get(
+    "/me/sites",
+    summary="List active sites/locations an employee can select for field work",
+)
+def get_selectable_field_sites(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    sites = db.query(Location).filter(Location.is_active == True).order_by(Location.name.asc()).all()
+    return [
+        {
+            "id": s.id,
+            "name": s.name,
+            "address": s.address,
+            "latitude": s.latitude,
+            "longitude": s.longitude,
+            "allowed_radius_meters": s.allowed_radius_meters,
+            "location_type": s.location_type.value if hasattr(s.location_type, "value") else str(s.location_type),
+        }
+        for s in sites
+    ]
+
+
+@router.post(
+    "/me/self-checkin",
+    response_model=FieldVisitResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Employee self-logs a field site visit with duration and live photo",
+)
+async def self_log_field_visit(
+    site_name: str = Form(...),
+    duration_text: str = Form(...),
+    latitude: float = Form(...),
+    longitude: float = Form(...),
+    accuracy_meters: float = Form(15.0),
+    is_mock_location: bool = Form(False),
+    location_id: Optional[int] = Form(None),
+    notes: Optional[str] = Form(None),
+    photo: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if is_mock_location:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Simulated/mock GPS locations are not permitted for field visits.",
+        )
+
+    resolved_address = None
+    if location_id:
+        loc = db.query(Location).filter(Location.id == location_id, Location.is_active == True).first()
+        if loc:
+            resolved_address = loc.address or loc.name
+
+    photo_key = await storage_service.save_photo(photo, user_id=current_user.id)
+    now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+    today_date = date.today()
+    clean_site = site_name.strip()
+    clean_duration = duration_text.strip()
+    combined_notes = f"Duration: {clean_duration}"
+    if notes and notes.strip():
+        combined_notes += f" | {notes.strip()}"
+
+    visit = FieldVisit(
+        title=f"Field Work: {clean_site}",
+        client_name=clean_site,
+        address=resolved_address or clean_site,
+        latitude=latitude,
+        longitude=longitude,
+        allowed_radius_meters=250.0,
+        assigned_user_id=current_user.id,
+        assigned_by_id=current_user.id,
+        scheduled_date=today_date,
+        status=FieldVisitStatus.COMPLETED,
+        started_at=now_naive,
+        completed_at=now_naive,
+        start_latitude=latitude,
+        start_longitude=longitude,
+        end_latitude=latitude,
+        end_longitude=longitude,
+        start_photo_key=photo_key,
+        completion_photo_key=photo_key,
+        notes=combined_notes,
+    )
+    db.add(visit)
+    db.flush()
+
+    db.add(
+        AuditLog(
+            actor_user_id=current_user.id,
+            action="FIELD_VISIT_SELF_LOGGED",
+            target_type="FieldVisit",
+            target_id=str(visit.id),
+            details=f"site={clean_site}; duration={clean_duration}",
+        )
+    )
+    db.commit()
+    db.refresh(visit)
+
+    create_notification(
+        db,
+        title=f"Field Site Logged: {current_user.name}",
+        message=f"{current_user.name} logged field work at {clean_site} ({clean_duration}).",
+        category="FIELD_VISIT",
+        recipient_user_id=None,
+        target_role=UserRole.ADMIN,
+        related_type="FieldVisit",
+        related_id=str(visit.id),
+    )
+
+    return _to_visit_response(visit)
 
 
 @router.post(

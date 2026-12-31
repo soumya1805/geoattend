@@ -18,6 +18,8 @@ class User(Base):
     email = Column(String(255), unique=True, index=True, nullable=False)
     password_hash = Column(String(255), nullable=False)
     role = Column(Enum(UserRole, name="user_roles", native_enum=False), default=UserRole.USER, nullable=False)
+    company_name = Column(String(160), nullable=True, index=True)
+    plan_tier = Column(String(40), default="FREE", nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
     department = Column(String(100), nullable=True, index=True)
     phone = Column(String(30), nullable=True)

@@ -13,7 +13,8 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Mail, Lock, Eye, EyeOff, ArrowRight, ShieldCheck, AlertCircle } from 'lucide-react-native';
+import { Mail, Lock, Eye, EyeOff, ArrowRight, ShieldCheck, AlertCircle, Building2, X } from 'lucide-react-native';
+import { Modal } from 'react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import { secureStorage } from '../../src/services/storage';
 import { STORAGE_KEYS, DEFAULT_API_URL } from '../../src/constants/config';
@@ -21,9 +22,16 @@ import { IsometricCitySvg } from '../../src/components/Illustrations';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, registerCompany } = useAuth();
 
   const [loginMode, setLoginMode] = useState<'EMPLOYEE' | 'ADMIN'>('EMPLOYEE');
+  const [showCompanySignup, setShowCompanySignup] = useState(false);
+  const [companyName, setCompanyName] = useState('');
+  const [adminName, setAdminName] = useState('');
+  const [companyEmail, setCompanyEmail] = useState('');
+  const [companyPass, setCompanyPass] = useState('');
+  const [companyConfirm, setCompanyConfirm] = useState('');
+  const [companyLoading, setCompanyLoading] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -186,9 +194,15 @@ export default function LoginScreen() {
               <TouchableOpacity onPress={() => router.push('/(auth)/forgot-password')}>
                 <Text style={styles.linkText}>Forgot password?</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => router.push('/(auth)/register')}>
-                <Text style={styles.linkText}>Create account</Text>
-              </TouchableOpacity>
+              {loginMode === 'ADMIN' ? (
+                <TouchableOpacity onPress={() => setShowCompanySignup(true)}>
+                  <Text style={styles.linkText}>Register Company (Free)</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity onPress={() => router.push('/(auth)/register')}>
+                  <Text style={styles.linkText}>Create account</Text>
+                </TouchableOpacity>
+              )}
             </View>
 
             <TouchableOpacity
@@ -222,6 +236,95 @@ export default function LoginScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Modal visible={showCompanySignup} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Building2 size={20} color="#4338CA" />
+                <Text style={styles.modalTitle}>Register Company (Free)</Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowCompanySignup(false)}>
+                <X size={20} color="#14123A" />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.modalSub}>
+              Create your Super Admin account for free and start adding employees & geofences.
+            </Text>
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Company Name (e.g. Acme Services)"
+              value={companyName}
+              onChangeText={setCompanyName}
+            />
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Your Full Name (Super Admin)"
+              value={adminName}
+              onChangeText={setAdminName}
+            />
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Work Email"
+              autoCapitalize="none"
+              keyboardType="email-address"
+              value={companyEmail}
+              onChangeText={setCompanyEmail}
+            />
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Password (min 8 chars)"
+              secureTextEntry
+              value={companyPass}
+              onChangeText={setCompanyPass}
+            />
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Confirm Password"
+              secureTextEntry
+              value={companyConfirm}
+              onChangeText={setCompanyConfirm}
+            />
+            <TouchableOpacity
+              style={styles.modalSubmitBtn}
+              disabled={companyLoading}
+              onPress={async () => {
+                if (!companyName.trim() || !adminName.trim() || !companyEmail.trim() || companyPass.length < 8) {
+                  Alert.alert('Invalid Details', 'Please fill company name, full name, email, and 8+ char password.');
+                  return;
+                }
+                if (companyPass !== companyConfirm) {
+                  Alert.alert('Password Mismatch', 'Passwords do not match.');
+                  return;
+                }
+                try {
+                  setCompanyLoading(true);
+                  await registerCompany({
+                    company_name: companyName.trim(),
+                    name: adminName.trim(),
+                    email: companyEmail.trim().toLowerCase(),
+                    password: companyPass,
+                    confirm_password: companyConfirm,
+                  });
+                  setShowCompanySignup(false);
+                  router.replace('/(admin)' as any);
+                } catch (err: any) {
+                  Alert.alert('Registration Failed', err?.message || 'Could not register company.');
+                } finally {
+                  setCompanyLoading(false);
+                }
+              }}
+            >
+              {companyLoading ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.modalSubmitText}>Create Free Super Admin Account</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -259,6 +362,43 @@ const styles = StyleSheet.create({
   modeTabActive: { backgroundColor: '#4338CA' },
   modeTabText: { fontSize: 12, fontWeight: '700', color: '#64748B' },
   modeTabTextActive: { color: '#FFFFFF' },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.55)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    gap: 10,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  modalTitle: { fontSize: 17, fontWeight: '800', color: '#14123A' },
+  modalSub: { fontSize: 12, color: '#64748B', marginBottom: 2 },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: '#14123A',
+    backgroundColor: '#F8FAFC',
+  },
+  modalSubmitBtn: {
+    backgroundColor: '#4338CA',
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  modalSubmitText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',

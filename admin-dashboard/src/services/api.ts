@@ -145,6 +145,28 @@ export async function loginAdmin(email: string, password: string): Promise<AuthR
   return res;
 }
 
+export async function registerCompanyAdmin(payload: {
+  company_name: string;
+  name: string;
+  email: string;
+  password: string;
+  confirm_password: string;
+  phone?: string;
+}): Promise<AuthResponse> {
+  const res = await apiRequest<AuthResponse>('/auth/register-company', {
+    method: 'POST',
+    body: JSON.stringify({
+      ...payload,
+      consent_privacy_policy: true,
+      device_name: 'Admin Web Browser',
+      device_platform: 'web',
+    }),
+    requiresAuth: false,
+  });
+  setStoredAuth(res.access_token, res.user);
+  return res;
+}
+
 // Locations
 export async function getAdminLocations(): Promise<Location[]> {
   return apiRequest<Location[]>('/admin/locations');

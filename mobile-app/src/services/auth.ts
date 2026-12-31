@@ -37,6 +37,26 @@ export const authService = {
     });
   },
 
+  async registerCompany(payload: {
+    company_name: string;
+    name: string;
+    email: string;
+    password: string;
+    confirm_password: string;
+    phone?: string;
+  }): Promise<AuthResponse> {
+    return apiRequest<AuthResponse>('/auth/register-company', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...payload,
+        consent_privacy_policy: true,
+        device_name: `GeoAttend Mobile (${Platform.OS})`,
+        device_platform: Platform.OS,
+      }),
+      requiresAuth: false,
+    });
+  },
+
   async login(payload: { email: string; password: string }): Promise<AuthResponse> {
     return apiRequest<AuthResponse>('/auth/login', {
       method: 'POST',
@@ -167,6 +187,43 @@ export const authService = {
 
   async getMyFieldVisits(): Promise<FieldVisit[]> {
     return apiRequest<FieldVisit[]>('/field-visits/me', { method: 'GET', requiresAuth: true });
+  },
+
+  async getSelectableFieldSites(): Promise<Location[]> {
+    return apiRequest<Location[]>('/field-visits/me/sites', { method: 'GET', requiresAuth: true });
+  },
+
+  async selfLogFieldVisit(payload: {
+    site_name: string;
+    duration_text: string;
+    latitude: number;
+    longitude: number;
+    accuracy_meters: number;
+    is_mock_location?: boolean;
+    location_id?: number;
+    notes?: string;
+    photoUri: string;
+  }): Promise<FieldVisit> {
+    const formData = new FormData();
+    formData.append('site_name', payload.site_name);
+    formData.append('duration_text', payload.duration_text);
+    formData.append('latitude', String(payload.latitude));
+    formData.append('longitude', String(payload.longitude));
+    formData.append('accuracy_meters', String(payload.accuracy_meters));
+    formData.append('is_mock_location', String(Boolean(payload.is_mock_location)));
+    if (payload.location_id) formData.append('location_id', String(payload.location_id));
+    if (payload.notes) formData.append('notes', payload.notes);
+
+    const filename = payload.photoUri.split('/').pop() || 'field_visit.jpg';
+    const match = /\.(\w+)$/.exec(filename);
+    const type = match ? `image/${match[1]}` : 'image/jpeg';
+    formData.append('photo', { uri: payload.photoUri, name: filename, type } as any);
+
+    return apiRequest<FieldVisit>('/field-visits/me/self-checkin', {
+      method: 'POST',
+      body: formData,
+      requiresAuth: true,
+    });
   },
 
   async startFieldVisit(

@@ -30,6 +30,25 @@ class UserRegisterRequest(BaseModel):
         return v
 
 
+class CompanyRegisterRequest(BaseModel):
+    company_name: str = Field(..., min_length=2, max_length=160, description="Company or organization name")
+    name: str = Field(..., min_length=2, max_length=100, description="Super Admin full name")
+    email: EmailStr = Field(..., description="Super Admin work email address")
+    password: str = Field(..., min_length=8, max_length=128, description="Password with minimum 8 characters")
+    confirm_password: str = Field(..., description="Confirmation password matching password field")
+    consent_privacy_policy: bool = Field(True, description="Consent to privacy and location policy")
+    phone: Optional[str] = Field(None, max_length=30)
+    device_name: Optional[str] = Field(None, max_length=120)
+    device_platform: Optional[str] = Field(None, max_length=40)
+
+    @field_validator("confirm_password")
+    @classmethod
+    def passwords_match(cls, v: str, info):
+        if "password" in info.data and v != info.data["password"]:
+            raise ValueError("Passwords do not match")
+        return v
+
+
 class UserLoginRequest(BaseModel):
     email: EmailStr = Field(..., description="Registered email address")
     password: str = Field(..., min_length=1, description="Account password")
@@ -108,6 +127,8 @@ class UserResponse(BaseModel):
     name: str
     email: EmailStr
     role: UserRole
+    company_name: Optional[str] = None
+    plan_tier: str = "FREE"
     is_active: bool
     department: Optional[str] = None
     phone: Optional[str] = None

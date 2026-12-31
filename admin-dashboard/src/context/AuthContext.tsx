@@ -1,12 +1,20 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User } from '../types';
-import { getStoredToken, getStoredUser, clearStoredAuth, loginAdmin } from '../services/api';
+import { getStoredToken, getStoredUser, clearStoredAuth, loginAdmin, registerCompanyAdmin } from '../services/api';
 
 interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
   login: (email: string, pass: string) => Promise<void>;
+  registerCompany: (payload: {
+    company_name: string;
+    name: string;
+    email: string;
+    password: string;
+    confirm_password: string;
+    phone?: string;
+  }) => Promise<void>;
   logout: () => void;
   isAuthenticated: boolean;
 }
@@ -16,6 +24,7 @@ const AuthContext = createContext<AuthContextType>({
   token: null,
   isLoading: true,
   login: async () => {},
+  registerCompany: async () => {},
   logout: () => {},
   isAuthenticated: false,
 });
@@ -43,6 +52,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setToken(res.access_token);
   };
 
+  const registerCompany = async (payload: {
+    company_name: string;
+    name: string;
+    email: string;
+    password: string;
+    confirm_password: string;
+    phone?: string;
+  }) => {
+    const res = await registerCompanyAdmin(payload);
+    setUser(res.user);
+    setToken(res.access_token);
+  };
+
   const logout = () => {
     clearStoredAuth();
     setUser(null);
@@ -56,6 +78,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         token,
         isLoading,
         login,
+        registerCompany,
         logout,
         isAuthenticated: !!token && !!user,
       }}

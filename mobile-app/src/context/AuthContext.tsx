@@ -16,6 +16,13 @@ interface AuthContextType {
     confirm_password: string;
     consent_privacy_policy: boolean;
   }) => Promise<void>;
+  registerCompany: (payload: {
+    company_name: string;
+    name: string;
+    email: string;
+    password: string;
+    confirm_password: string;
+  }) => Promise<AuthResponse>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -78,6 +85,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await handleAuthSuccess(authRes);
   };
 
+  const registerCompany = async (payload: {
+    company_name: string;
+    name: string;
+    email: string;
+    password: string;
+    confirm_password: string;
+  }) => {
+    const authRes = await authService.registerCompany(payload);
+    await handleAuthSuccess(authRes);
+    return authRes;
+  };
+
   const logout = async () => {
     try {
       await authService.logoutServer();
@@ -109,6 +128,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         login,
         register,
+        registerCompany,
         logout,
         refreshUser,
       }}

@@ -23,6 +23,7 @@ from app.models.user import User, UserRole, UserSession, PasswordResetToken
 from app.models.audit_log import AuditLog
 from app.schemas.user import (
     UserRegisterRequest,
+    CompanyRegisterRequest,
     UserLoginRequest,
     TokenResponse,
     UserResponse,
@@ -133,6 +134,76 @@ def register(
         expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         session_id=session.id,
         user=UserResponse.model_validate(new_user),
+    )
+
+
+@router.post(
+    "/register-company",
+    response_model=TokenResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Register a new Company Super Admin account (Free tier)",
+    description="Public registration for a new company Super Admin. Free plan initially so the company can add employees and locations right away.",
+)
+def register_company(
+    payload: CompanyRegisterRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    register_rate_limiter.check_rate_limit(request)
+    normalized_email = payload.email.lower().strip()
+
+    existing_user = db.query(User).filter(User.email == normalized_email).first()
+    if existing_user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="An account with this email address is already registered.",
+        )
+
+    new_admin = User(
+        name=payload.name.strip(),
+        email=normalized_email,
+        password_hash=hash_password(payload.password),
+        role=UserRole.ADMIN,
+        company_name=payload.company_name.strip(),
+        plan_tier="FREE",
+        is_active=True,
+        department="Administration",
+        phone=payload.phone.strip() if payload.phone else None,
+    )
+
+    db.add(new_admin)
+    db.commit()
+    db.refresh(new_admin)
+
+    session, raw_refresh = _create_user_session(
+        db, new_admin, request, payload.device_name, payload.device_platform
+    )
+
+    access_token = create_access_token(
+        subject=new_admin.id,
+        role=new_admin.role.value,
+        session_id=session.id,
+    )
+
+    db.add(
+        AuditLog(
+            actor_user_id=new_admin.id,
+            action="COMPANY_REGISTERED",
+            target_type="User",
+            target_id=str(new_admin.id),
+            details=f"company={new_admin.company_name}; plan=FREE",
+            ip_address=request.client.host if request.client else None,
+        )
+    )
+    db.commit()
+
+    return TokenResponse(
+        access_token=access_token,
+        refresh_token=raw_refresh,
+        token_type="bearer",
+        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        session_id=session.id,
+        user=UserResponse.model_validate(new_admin),
     )
 
 

@@ -11,13 +11,21 @@ import app.models  # ensure models are registered
 async def lifespan(app: FastAPI):
     # Initialize DB tables (for development/testing convenience)
     Base.metadata.create_all(bind=engine)
-    # Ensure new date-range columns exist on existing databases
-    try:
-        with engine.begin() as conn:
-            conn.execute(text("ALTER TABLE user_location_assignments ADD COLUMN IF NOT EXISTS start_date DATE"))
-            conn.execute(text("ALTER TABLE user_location_assignments ADD COLUMN IF NOT EXISTS end_date DATE"))
-    except Exception:
-        pass
+    # Ensure new columns exist on existing databases (Postgres & SQLite safe)
+    alter_statements = [
+        "ALTER TABLE user_location_assignments ADD COLUMN IF NOT EXISTS start_date DATE",
+        "ALTER TABLE user_location_assignments ADD COLUMN IF NOT EXISTS end_date DATE",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS company_name VARCHAR(160)",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_tier VARCHAR(40) DEFAULT 'FREE' NOT NULL",
+        "ALTER TABLE users ADD COLUMN company_name VARCHAR(160)",
+        "ALTER TABLE users ADD COLUMN plan_tier VARCHAR(40) DEFAULT 'FREE'",
+    ]
+    for stmt in alter_statements:
+        try:
+            with engine.begin() as conn:
+                conn.execute(text(stmt))
+        except Exception:
+            pass
     yield
 
 

@@ -28,6 +28,8 @@ export default function CameraCheckinScreen() {
     attendanceMode?: string;
     isMockLocation?: string;
     visitId?: string;
+    durationText?: string;
+    notes?: string;
   }>();
 
   const purpose = params.purpose || 'checkin';
@@ -132,6 +134,31 @@ export default function CameraCheckinScreen() {
         ]);
       } catch (err: any) {
         Alert.alert('Enrollment Failed', err.message || 'Please capture a clearer front-facing photo.');
+      } finally {
+        setIsSubmittingExtra(false);
+      }
+      return;
+    }
+
+    if (purpose === 'field_visit_self') {
+      try {
+        setIsSubmittingExtra(true);
+        await authService.selfLogFieldVisit({
+          site_name: params.locationName || 'Field Site',
+          duration_text: params.durationText || 'Field Visit',
+          latitude: parseFloat(params.latitude || '0'),
+          longitude: parseFloat(params.longitude || '0'),
+          accuracy_meters: parseFloat(params.accuracy || '15'),
+          is_mock_location: params.isMockLocation === 'true',
+          location_id: params.locationId ? Number(params.locationId) : undefined,
+          notes: params.notes,
+          photoUri: capturedPhotoUri,
+        });
+        Alert.alert('Field Visit Logged', 'Site, duration, GPS & photo saved!', [
+          { text: 'OK', onPress: () => router.back() },
+        ]);
+      } catch (err: any) {
+        Alert.alert('Field Log Failed', err.message || 'Could not log field site visit.');
       } finally {
         setIsSubmittingExtra(false);
       }
